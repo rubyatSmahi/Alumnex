@@ -3,7 +3,11 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { getDemoSession, getRoleHome, logoutDemoUser } from '@/lib/demo-auth';
+import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
+
+function getRoleHome(role) {
+  return `/${role}/dashboard`;
+}
 
 const navigation = {
   admin: [
@@ -58,30 +62,57 @@ export default function DashboardShell({ role, children }) {
   const activeItem = items.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) || items[0];
 
   useEffect(() => {
-    try {
-      const session = getDemoSession();
-      if (!session) {
-        router.replace('/login');
-        return;
+    let active = true;
+    async function checkAccess() {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { data: { user: sessionUser }, error: sessionError } = await supabase.auth.getUser();
+        if (sessionError && sessionError.name !== 'AuthSessionMissingError') throw sessionError;
+        if (!sessionUser) {
+          router.replace('/login');
+          return;
+        }
+
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('role, status')
+          .eq('id', sessionUser.id)
+          .maybeSingle();
+        if (profileError) throw profileError;
+        if (!profile || profile.status !== 'active') {
+          router.replace('/login');
+          return;
+        }
+        if (profile.role !== role) {
+          router.replace(getRoleHome(profile.role));
+          return;
+        }
+        if (active) setAccess('granted');
+      } catch (error) {
+        if (!active) return;
+        setAccessError(error.message || 'Unable to verify your account.');
+        setAccess('error');
       }
-      if (session.role !== role) {
-        router.replace(getRoleHome(session.role));
-        return;
-      }
-      setAccess('granted');
-    } catch (error) {
-      setAccessError(error.message || 'Unable to verify your demo session.');
-      setAccess('error');
     }
+
+    checkAccess();
+    return () => {
+      active = false;
+    };
   }, [role, router]);
 
-  function signOut() {
-    logoutDemoUser();
+  async function signOut() {
+    const { error } = await createSupabaseBrowserClient().auth.signOut();
+    if (error) {
+      setAccessError(error.message);
+      setAccess('error');
+      return;
+    }
     router.replace('/login');
   }
 
   if (access === 'checking') {
-    return <main className="dashboard-auth-gate" role="status">Checking your demo session…</main>;
+    return <main className="dashboard-auth-gate" role="status">Checking your Supabase session…</main>;
   }
   if (access === 'error') {
     return <main className="dashboard-auth-gate is-error" role="alert">{accessError} <Link href="/login">Sign in again</Link></main>;

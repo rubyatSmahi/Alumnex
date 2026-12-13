@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { getDemoSession, logoutDemoUser } from '@/lib/demo-auth';
+import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
+import { escapeHtml, loadStudentDashboard, normalizeId } from '@/lib/supabase/dashboard-data';
 import './student-dashboard.css';
 
 export default function StudentDashboard({ initialTab = 'dashboard' }) {
@@ -11,92 +12,49 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    // Check session
-    try {
-      const session = getDemoSession();
-      if (!session) {
-        router.replace('/login');
-        return;
-      }
-      if (session.role !== 'student') {
-        router.replace(`/${session.role}/dashboard`);
-        return;
-      }
-    } catch {
-      router.replace('/login');
-      return;
-    }
-
     const root = containerRef.current;
     if (!root) return;
 
     const $ = s => root.querySelector(s);
     const ini = n => (n || '').split(' ').map(x => x[0]).join('').slice(0, 2);
 
+    const esc = escapeHtml;
     const tag = s => `<span class="tag t-${(s || '').split(' ')[0]}">${s}</span>`;
     const S = {
-      me: {
-        name: 'Rafi Ahmed',
-        dept: 'Computer Science & Engineering',
-        batch: 2026,
-        email: 'rafi.ahmed@student.example.edu',
-        phone: '',
-        bio: 'Final-year CSE student interested in backend engineering and machine learning.',
-        skills: ['Python', 'React', 'SQL'],
-        vis: true,
-      },
-      alumni: [
-        [1, 'Marcus Bell', 'Senior Software Engineer', 'Brightwave', 'Computer Science & Engineering', 2018, 'Dhaka', ['Backend', 'Cloud']],
-        [2, 'Amelia Hart', 'Product Manager', 'Nexora', 'Business Administration', 2016, 'Singapore', ['Product', 'Strategy']],
-        [3, 'Daniel Okafor', 'Data Scientist', 'Lumen Labs', 'Computer Science & Engineering', 2015, 'London', ['ML', 'Python']],
-        [4, 'Lena Fischer', 'Design Lead', 'Studio Arc', 'Architecture', 2019, 'Berlin', ['UX', 'Portfolio']],
-        [5, 'Priya Nair', 'Marketing Director', 'Verity', 'Business Administration', 2020, 'Dhaka', ['Branding', 'Growth']],
-        [6, 'Omar Siddiqui', 'Power Systems Engineer', 'GridWorks', 'Electrical Engineering', 2017, 'Dhaka', ['Energy', 'Research']],
-        [7, 'Sana Tariq', 'Embedded Engineer', 'Circuita', 'Electrical Engineering', 2021, 'Toronto', ['IoT', 'C++']],
-        [8, 'Henry Wallace', 'Legal Counsel', 'Meridian', 'Law', 2014, 'Dubai', ['Contracts', 'Careers']],
-      ].map(a => ({ id: a[0], name: a[1], role: a[2], co: a[3], dept: a[4], batch: a[5], city: a[6], tags: a[7] })),
-      jobs: [
-        [1, 'Junior Backend Developer', 'Brightwave', 'Full-time', 'Dhaka', 'Computer Science & Engineering', '2 days ago', 1],
-        [2, 'Data Science Intern', 'Lumen Labs', 'Internship', 'Remote', 'Computer Science & Engineering', '4 days ago', 3],
-        [3, 'Product Associate', 'Nexora', 'Full-time', 'Singapore', 'Business Administration', '1 week ago', 2],
-        [4, 'UX Design Intern', 'Studio Arc', 'Internship', 'Remote', 'Architecture', '3 days ago', 4],
-        [5, 'Brand Executive', 'Verity', 'Full-time', 'Dhaka', 'Business Administration', '5 days ago', 5],
-        [6, 'Grid Analyst Trainee', 'GridWorks', 'Internship', 'Dhaka', 'Electrical Engineering', '1 week ago', 6],
-        [7, 'Embedded Software Engineer', 'Circuita', 'Full-time', 'Remote', 'Electrical Engineering', '6 days ago', 7],
-        [8, 'Part-time Research Assistant', 'Meridian', 'Part-time', 'Dubai', 'Law', '2 weeks ago', 8],
-      ].map(j => ({ id: j[0], t: j[1], co: j[2], type: j[3], loc: j[4], dept: j[5], posted: j[6], by: j[7] })),
-      apps: [
-        { job: 3, status: 'Interview', date: 'Nov 12' },
-        { job: 5, status: 'Review', date: 'Nov 15' },
-        { job: 6, status: 'Applied', date: 'Nov 18' },
-      ],
-      reqs: [
-        { a: 3, topic: 'Career advice', status: 'Accepted', date: 'Nov 10' },
-        { a: 2, topic: 'Product management', status: 'Pending', date: 'Nov 17' },
-      ],
-      events: [
-        [1, '2026-11-25', 'Resume Clinic with Alumni', 'Online', 120, 84],
-        [2, '2026-12-03', 'Career Mentorship Fair', 'Innovation Centre', 300, 212],
-        [3, '2026-12-08', 'Tech Talk: Breaking into Backend', 'Auditorium', 180, 97],
-        [4, '2026-12-15', 'Annual Homecoming Gala', 'Grand Ballroom', 400, 388],
-        [5, '2027-01-12', 'Research Showcase', 'Library Atrium', 150, 61],
-      ].map(e => ({ id: e[0], d: e[1], t: e[2], v: e[3], cap: e[4], reg: e[5], mine: e[0] == 2 })),
-      notes: [
-        { t: 'Interview scheduled', m: 'Nexora invited you to interview for Product Associate.', time: '2 hrs ago', read: false, to: 'applications' },
-        { t: 'Mentorship accepted', m: 'Daniel Okafor accepted your mentorship request.', time: 'Yesterday', read: false, to: 'mentorship' },
-        { t: 'Event reminder', m: 'Career Mentorship Fair is on Dec 3.', time: '2 days ago', read: true, to: 'events' },
-      ],
-      conv: [
-        { a: 3, unread: 1, m: [{ me: 0, t: 'Happy to help. What are you working on right now?', time: 'Yesterday' }] },
-        { a: 1, unread: 0, m: [{ me: 1, t: 'Thanks for sharing the backend roadmap!', time: 'Mon' }, { me: 0, t: 'Anytime. Ask me if you get stuck.', time: 'Mon' }] },
-      ],
+      me: { id: '', name: '', dept: '', departmentId: '', batch: '', email: '', phone: '', bio: '', skills: [], vis: false, resumePath: null },
+      alumni: [],
+      jobs: [],
+      apps: [],
+      reqs: [],
+      events: [],
+      notes: [],
+      conv: [],
       cur: null,
       q: {},
       tab: {},
     };
 
-    const A = id => S.alumni.find(a => a.id == id) || { name: 'Alumnus', role: 'Alumni', co: 'Company' };
-    const J = id => S.jobs.find(j => j.id == id) || { t: 'Job', co: 'Company', loc: 'City' };
+    const A = id => S.alumni.find(a => normalizeId(a.id) === normalizeId(id)) || { name: 'Alumnex member', role: 'Alumni', co: '' };
+    const J = id => S.jobs.find(j => normalizeId(j.id) === normalizeId(id)) || { t: 'Job', co: 'Company', loc: 'City' };
+    const supabase = createSupabaseBrowserClient();
+
+    async function reloadData() {
+      Object.assign(S, await loadStudentDashboard(supabase));
+    }
+
+    async function commit(message, action) {
+      try {
+        await action();
+        await reloadData();
+        side();
+        go();
+        toast(message);
+        return true;
+      } catch (error) {
+        toast(error.message || 'Unable to save your changes.');
+        return false;
+      }
+    }
 
     const ic = {
       dashboard: 'M3 12 12 3l9 9M5 10v10h14V10',
@@ -173,8 +131,16 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       mod.classList.add('show');
       const ms = $('#ms');
       if (ms) {
-        ms.onclick = () => {
-          if (save() !== false) closeM();
+        ms.onclick = async () => {
+          if (ms.disabled) return;
+          ms.disabled = true;
+          try {
+            if (await save() !== false) closeM();
+          } catch (error) {
+            toast(error.message || 'Unable to complete this action.');
+          } finally {
+            ms.disabled = false;
+          }
         };
       }
     }
@@ -184,17 +150,17 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       if (m) m.classList.remove('show');
     };
 
-    const notify = (t, m, to) => S.notes.unshift({ t, m, time: 'Just now', read: false, to });
     const head = (h, p, a = '') => `<div class="ph"><div><span class="eb">Student portal</span><h1>${h}</h1><p>${p}</p></div>${a}</div>`;
     const stat = (l, v, s) => `<div class="card stat hov"><div class="l">${l}</div><div class="v">${v}</div><span class="mu">${s}</span></div>`;
     const fdate = d => {
-      const x = new Date(d + 'T00:00');
+      const x = new Date(d.length === 10 ? `${d}T00:00` : d);
       return `<div class="date"><b>${x.getDate()}</b><span>${x.toLocaleString('en', { month: 'short' })}</span></div>`;
     };
 
     const alCard = a => {
-      const asked = S.reqs.some(r => r.a == a.id);
-      return `<div class="card hov"><div class="who"><span class="av">${ini(a.name)}</span><div><b>${a.name}</b><small>${a.role} · ${a.co}</small></div></div><p class="sub" style="margin:12px 0 6px">${a.dept} · Class of ${a.batch} · ${a.city}</p>${a.tags.map(t => `<span class="chip">${t}</span>`).join('')}<div class="acts"><button class="btn s" ${asked ? 'disabled' : ''} onclick="reqM(${a.id})">${asked ? 'Requested' : 'Request mentorship'}</button><button class="btn g s" onclick="chat(${a.id})">Message</button></div></div>`;
+      const asked = S.reqs.some(r => normalizeId(r.a) === normalizeId(a.id) && ['Pending', 'Accepted'].includes(r.status));
+      const canChat = S.conv.some(conversation => normalizeId(conversation.a) === normalizeId(a.id));
+      return `<div class="card hov"><div class="who"><span class="av">${ini(a.name)}</span><div><b>${a.name}</b><small>${a.role} · ${a.co}</small></div></div><p class="sub" style="margin:12px 0 6px">${a.dept} · Class of ${a.batch} · ${a.city}</p>${a.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}<div class="acts"><button class="btn s" ${asked || !a.mentor ? 'disabled' : ''} onclick="reqM('${a.id}')">${asked ? 'Requested' : a.mentor ? 'Request mentorship' : 'Not mentoring'}</button><button class="btn g s" ${canChat ? '' : 'disabled'} onclick="chat('${a.id}')">${canChat ? 'Message' : 'Message after acceptance'}</button></div></div>`;
     };
 
     const V = {};
@@ -208,13 +174,13 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
 
     V.dashboard = () => {
       const rec = S.jobs.filter(j => j.dept == S.me.dept).slice(0, 3),
-        act = S.apps.length;
+        act = S.apps.filter(application => !['Withdrawn', 'Rejected'].includes(application.status)).length;
       return (
         `<div class="hero">${[10, 28, 46, 63, 80].map((l, i) => `<i style="left:${l}%;animation-delay:${i * 1.6}s"></i>`).join('')}<h1>Welcome back, ${S.me.name.split(' ')[0]}. <em>Your next step starts here.</em></h1><p>Meet alumni, apply for roles and find the events that move your career forward.</p><div><a class="btn" href="#alumni" onclick="customRoute('alumni');return false">Find a mentor</a> <a class="btn g" href="#jobs" onclick="customRoute('jobs');return false">Browse jobs</a></div></div>
-<div class="grid stats">${stat('Profile strength', strength() + '%', 'Complete it to stand out') + stat('Active applications', act, '1 interview scheduled') + stat('Mentorship requests', S.reqs.length, S.reqs.filter(r => r.status == 'Accepted').length + ' accepted') + stat('Events registered', S.events.filter(e => e.mine).length, 'Next: Dec 3')}</div>
+<div class="grid stats">${stat('Profile strength', strength() + '%', 'Complete it to stand out') + stat('Active applications', act, 'Based on your submitted applications') + stat('Mentorship requests', S.reqs.length, S.reqs.filter(r => r.status == 'Accepted').length + ' accepted') + stat('Events registered', S.events.filter(e => e.mine).length, 'Upcoming events')}</div>
 <div class="grid two" style="margin-bottom:16px"><div class="card"><h3>Recommended jobs</h3><div class="sub">Matched to your department</div>${rec.map(j => `<div class="row"><div><b>${j.t}</b><small>${j.co} · ${j.type} · ${j.loc}</small></div><a class="btn g s" href="#jobs" onclick="customRoute('jobs');return false">View</a></div>`).join('') || '<div class="empty">No matches yet.</div>'}</div>
-<div class="card"><h3>Upcoming events</h3><div class="sub">Reserve your seat</div>${S.events.slice(0, 3).map(e => `<div class="row"><div style="display:flex;gap:12px;align-items:center">${fdate(e.d)}<div><b>${e.t}</b><small>${e.v}</small></div></div><div style="display:flex;align-items:center;gap:8px">${e.mine ? tag('Registered') : `<button class="btn s" onclick="regE(${e.id})">Register</button>`}</div></div>`).join('')}</div></div>
-<div class="card"><h3>Alumni you may want to meet</h3><div class="sub">Open to mentoring this semester</div><div class="grid eq" style="gap:12px">${S.alumni.filter(a => a.dept == S.me.dept).concat(S.alumni).filter((a, i, s) => s.indexOf(a) == i).slice(0, 3).map(alCard).join('')}</div></div>`
+<div class="card"><h3>Upcoming events</h3><div class="sub">Reserve your seat</div>${S.events.slice(0, 3).map(e => `<div class="row"><div style="display:flex;gap:12px;align-items:center">${fdate(e.d)}<div><b>${e.t}</b><small>${e.v}</small></div></div><div style="display:flex;align-items:center;gap:8px">${e.mine ? tag('Registered') : `<button class="btn s" onclick="regE('${e.id}')">Register</button>`}</div></div>`).join('') || '<div class="empty">No upcoming events.</div>'}</div></div>
+<div class="card"><h3>Alumni you may want to meet</h3><div class="sub">Open to mentoring this semester</div><div class="grid eq" style="gap:12px">${S.alumni.filter(a => a.mentor && a.dept == S.me.dept).concat(S.alumni.filter(a => a.mentor)).filter((a, i, s) => s.indexOf(a) == i).slice(0, 3).map(alCard).join('') || '<div class="empty">No mentors available yet.</div>'}</div></div>`
       );
     };
 
@@ -222,43 +188,89 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       const m = S.me;
       return (
         head('Your profile', 'Alumni and recruiters see this information.', `<button class="btn" onclick="saveP()">Save changes</button>`) +
-        `<div class="grid two"><div class="card"><div class="f"><div class="c2"><label>Full name<input id="pn" value="${m.name}"></label><label>Expected graduation<input id="pb2" type="number" value="${m.batch}"></label></div><label>Department<input id="pd" value="${m.dept}"></label><div class="c2"><label>Email<input id="pe" value="${m.email}"></label><label>Phone<input id="pp" value="${m.phone}" placeholder="Add a phone number"></label></div><label>About you<textarea id="pa" rows="4">${m.bio}</textarea></label>
-<label>Skills<div>${m.skills.map((s, i) => `<span class="chip">${s}<button onclick="rmS(${i})" aria-label="Remove ${s}">×</button></span>`).join('')}</div><input id="ps2" placeholder="Type a skill and press Enter" onkeydown="if(event.key=='Enter'){addS(this.value);this.value=''}"></label></div></div>
+        `<div class="grid two"><div class="card"><div class="f"><div class="c2"><label>Full name<input id="pn" value="${m.name}"></label><label>Expected graduation<input id="pb2" type="number" value="${m.batch}"></label></div><label>Department<select id="pd">${S.departments.map(department => `<option value="${department.id}" ${department.id === m.departmentId ? 'selected' : ''}>${esc(department.name)}</option>`).join('')}</select></label><div class="c2"><label>Email<input id="pe" value="${m.email}" readonly></label><label>Phone<input id="pp" value="${m.phone}" placeholder="Add a phone number"></label></div><label>About you<textarea id="pa" rows="4">${m.bio}</textarea></label>
+<label>Skills<div>${m.skills.map((s, i) => `<span class="chip">${esc(s)}<button onclick="rmS(${i})" aria-label="Remove ${esc(s)}">×</button></span>`).join('')}</div><input id="ps2" placeholder="Type a skill and press Enter" onkeydown="if(event.key=='Enter'){addS(this.value);this.value=''}"></label><label>Resume (.pdf or .docx)<input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="uploadResume(this)"><small>${m.resumePath ? 'A resume is ready for job applications.' : 'Upload a resume before applying to jobs.'}</small></label></div></div>
 <div class="card"><h3>Profile strength</h3><div style="font:400 40px var(--serif);color:var(--gold-hi)">${strength()}%</div><div class="bar"><i style="width:${strength()}%"></i></div><p class="sub" style="margin-top:14px">Add a longer bio, three or more skills and a phone number to reach 100%.</p>
-<div class="row"><div>Visible to alumni<small>Let alumni find and message you</small></div><label class="sw"><input type="checkbox" ${m.vis ? 'checked' : ''} onchange="S.me.vis=this.checked;side();toast('Visibility '+(this.checked?'on':'off'))" aria-label="Visible"><i></i></label></div></div></div>`
+<div class="row"><div>Visible to alumni<small>Let alumni find and message you</small></div><label class="sw"><input type="checkbox" ${m.vis ? 'checked' : ''} onchange="setVisibility(this.checked)" aria-label="Visible"><i></i></label></div></div></div>`
       );
     };
 
-    const addS = v => {
-      v = (v || '').trim();
-      if (v && !S.me.skills.includes(v)) {
-        S.me.skills.push(v);
-        go();
-        side();
+    const addS = value => {
+      const skill = (value || '').trim();
+      if (!skill || S.me.skills.includes(skill)) return;
+      return commit('Skill added.', async () => {
+        const { error } = await supabase.from('student_profiles')
+          .update({ skills: [...S.me.skills, skill] })
+          .eq('profile_id', S.me.id);
+        if (error) throw error;
+      });
+    };
+
+    const rmS = index => {
+      const skills = S.me.skills.filter((_, skillIndex) => skillIndex !== index);
+      return commit('Skill removed.', async () => {
+        const { error } = await supabase.from('student_profiles')
+          .update({ skills })
+          .eq('profile_id', S.me.id);
+        if (error) throw error;
+      });
+    };
+
+    const setVisibility = visible => commit(
+      'Profile visibility updated.',
+      async () => {
+        const { error } = await supabase.from('student_profiles')
+          .update({ is_visible_to_alumni: visible })
+          .eq('profile_id', S.me.id);
+        if (error) throw error;
       }
+    );
+
+    const uploadResume = async input => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const extension = file.name.toLowerCase().split('.').pop();
+      if (!['pdf', 'docx'].includes(extension) || file.size > 5 * 1024 * 1024) {
+        toast('Choose a PDF or DOCX resume under 5 MB.');
+        input.value = '';
+        return;
+      }
+      const path = `${S.me.id}/${Date.now()}-resume.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('resumes').upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+      if (uploadError) return toast(uploadError.message);
+      const saved = await commit('Resume uploaded.', async () => {
+        const { error } = await supabase.from('student_profiles')
+          .update({ resume_path: path })
+          .eq('profile_id', S.me.id);
+        if (error) throw error;
+      });
+      if (!saved) {
+        const { error } = await supabase.storage.from('resumes').remove([path]);
+        if (error) toast(`Resume cleanup failed: ${error.message}`);
+      }
+      input.value = '';
     };
 
-    const rmS = i => {
-      S.me.skills.splice(i, 1);
-      go();
-      side();
-    };
-
-    const saveP = () => {
+    const saveP = async () => {
       const m = S.me;
       const pn = $('#pn');
+      const batch = Number($('#pb2')?.value);
       if (!pn || !pn.value.trim()) return toast('Enter your name');
-      Object.assign(m, {
-        name: pn.value.trim(),
-        batch: +$('#pb2').value || m.batch,
-        dept: $('#pd').value,
-        email: $('#pe').value,
-        phone: $('#pp').value,
-        bio: $('#pa').value,
+      if (!Number.isInteger(batch) || batch < 1950 || batch > 2100) return toast('Enter a valid graduation year.');
+      const departmentId = $('#pd')?.value;
+      return commit('Profile saved.', async () => {
+        const { error: profileError } = await supabase.from('profiles')
+          .update({ full_name: pn.value.trim(), phone: $('#pp').value.trim(), bio: $('#pa').value.trim() })
+          .eq('id', m.id);
+        if (profileError) throw profileError;
+        const { error: studentError } = await supabase.from('student_profiles')
+          .update({ department_id: departmentId, expected_graduation_year: batch })
+          .eq('profile_id', m.id);
+        if (studentError) throw studentError;
       });
-      side();
-      go();
-      toast('Profile saved');
     };
 
     V.alumni = () => {
@@ -283,17 +295,21 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       modal(
         'Request mentorship from ' + a.name,
         `<div class="f"><label>Topic<select id="rt"><option>Career advice</option><option>Interview preparation</option><option>Industry insights</option><option>Research guidance</option></select></label><label>Message<textarea id="rm" rows="4" placeholder="Introduce yourself and what you hope to learn"></textarea></label></div>`,
-        () => {
+        async () => {
           const rm = $('#rm');
           if (!rm || rm.value.trim().length < 10) {
             toast('Write a short message first (at least 10 characters)');
             return false;
           }
-          S.reqs.unshift({ a: id, topic: $('#rt').value, status: 'Pending', date: 'Today' });
-          notify('Request sent', 'Your mentorship request to ' + a.name + ' is pending.', 'mentorship');
-          side();
-          go();
-          toast('Request sent to ' + a.name);
+          return commit('Mentorship request sent.', async () => {
+            const { error } = await supabase.from('mentorship_requests').insert({
+              student_id: S.me.id,
+              mentor_id: id,
+              topic: $('#rt').value,
+              message: rm.value.trim(),
+            });
+            if (error) throw error;
+          });
         },
         'Send request'
       );
@@ -304,16 +320,17 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
         l = S.reqs.filter(r => t == 'All' || r.status == t);
       return (
         head('Mentorship', 'Track your requests and connect with your mentors.', `<a class="btn" href="#alumni" onclick="customRoute('alumni');return false">Find a mentor</a>`) +
-        `<div class="tools"><div class="seg">${['All', 'Pending', 'Accepted'].map(x => `<button class="${x == t ? 'on' : ''}" onclick="S.tab.m='${x}';go()">${x}</button>`).join('')}</div></div><div class="card">${l.map(r => { const a = A(r.a), i = S.reqs.indexOf(r); return `<div class="row"><div class="who"><span class="av">${ini(a.name)}</span><div><b>${a.name}</b><small>${r.topic} · ${r.date} · ${a.role}, ${a.co}</small></div></div><div class="acts" style="margin:0;align-items:center">${tag(r.status)}${r.status == 'Accepted' ? `<button class="btn s" onclick="chat(${a.id})">Message</button>` : `<button class="btn g s" onclick="cancelReq(${i})">Cancel</button>`}</div></div>`; }).join('') || '<div class="empty">Nothing here yet. Find a mentor to get started.</div>'}</div>`
+        `<div class="tools"><div class="seg">${['All', 'Pending', 'Accepted'].map(x => `<button class="${x == t ? 'on' : ''}" onclick="S.tab.m='${x}';go()">${x}</button>`).join('')}</div></div><div class="card">${l.map(r => { const a = A(r.a); return `<div class="row"><div class="who"><span class="av">${ini(a.name)}</span><div><b>${a.name}</b><small>${r.topic} · ${r.date} · ${a.role}, ${a.co}</small></div></div><div class="acts" style="margin:0;align-items:center">${tag(r.status)}${r.status == 'Accepted' ? `<button class="btn s" onclick="chat('${a.id}')">Message</button>` : r.status == 'Pending' ? `<button class="btn g s" onclick="cancelReq('${r.id}')">Cancel</button>` : ''}</div></div>`; }).join('') || '<div class="empty">Nothing here yet. Find a mentor to get started.</div>'}</div>`
       );
     };
 
-    const cancelReq = i => {
-      S.reqs.splice(i, 1);
-      side();
-      go();
-      toast('Request cancelled');
-    };
+    const cancelReq = id => commit('Mentorship request cancelled.', async () => {
+      const { error } = await supabase.from('mentorship_requests')
+        .update({ status: 'cancelled' })
+        .eq('id', id)
+        .eq('student_id', S.me.id);
+      if (error) throw error;
+    });
 
     V.jobs = () => {
       const q = S.q.j || '',
@@ -325,118 +342,221 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
         jl.innerHTML =
           l.map(j => {
             const ap = S.apps.some(a => a.job == j.id);
-            return `<div class="card hov"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${j.t}</b><div class="sub" style="margin:2px 0 0">${j.co} · ${j.loc}</div></div>${tag('Open')}</div><p class="sub" style="margin:12px 0 0">${j.type} · ${j.dept}<br>Posted ${j.posted} by ${A(j.by).name}</p><div class="acts"><button class="btn s" ${ap ? 'disabled' : ''} onclick="applyM(${j.id})">${ap ? 'Applied' : 'Apply now'}</button><button class="btn g s" onclick="chat(${j.by})">Ask alumni</button></div></div>`;
+            const canChat = S.conv.some(conversation => normalizeId(conversation.a) === normalizeId(j.by));
+            return `<div class="card hov"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${j.t}</b><div class="sub" style="margin:2px 0 0">${j.co} · ${j.loc}</div></div>${tag('Open')}</div><p class="sub" style="margin:12px 0 0">${j.type} · ${j.dept}<br>Posted ${j.posted} by ${A(j.by).name}</p><div class="acts"><button class="btn s" ${ap ? 'disabled' : ''} onclick="applyM('${j.id}')">${ap ? 'Applied' : 'Apply now'}</button><button class="btn g s" ${canChat ? '' : 'disabled'} onclick="chat('${j.by}')">${canChat ? 'Message poster' : 'Message after mentorship acceptance'}</button></div></div>`;
           }).join('') || '<div class="empty">No jobs match your search.</div>';
       };
       window._jb = drawJobs;
       setTimeout(drawJobs, 10);
       return (
         head('Jobs', 'Opportunities shared by the alumni community.') +
-        `<div class="tools"><input placeholder="Search roles, companies or locations" value="${q}" oninput="S.q.j=this.value;_jb()" aria-label="Search jobs"><select onchange="S.q.jt=this.value;_jb()" aria-label="Type"><option value="">All types</option>${['Full-time', 'Internship', 'Part-time'].map(x => `<option ${x == t ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div class="grid eq" id="jl"></div>`
+        `<div class="tools"><input placeholder="Search roles, companies or locations" value="${esc(q)}" oninput="S.q.j=this.value;_jb()" aria-label="Search jobs"><select onchange="S.q.jt=this.value;_jb()" aria-label="Type"><option value="">All types</option>${['Full-time', 'Internship', 'Part-time', 'Contract'].map(x => `<option ${x == t ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div class="grid eq" id="jl"></div>`
       );
+    };
+
+    const uploadApplicationResume = async file => {
+      if (!file) return S.me.resumePath;
+      const extension = file.name.toLowerCase().split('.').pop();
+      if (!['pdf', 'docx'].includes(extension) || file.size > 5 * 1024 * 1024) {
+        throw new Error('Choose a PDF or DOCX resume under 5 MB.');
+      }
+      const path = `${S.me.id}/${Date.now()}-resume.${extension}`;
+      const { error } = await supabase.storage.from('resumes').upload(path, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+      if (error) throw error;
+      return path;
     };
 
     const applyM = id => {
       const j = J(id);
       modal(
         'Apply: ' + j.t,
-        `<p class="sub">${j.co} · ${j.loc}</p><div class="f"><label>Cover note<textarea id="cn" rows="5" placeholder="Why are you a great fit?"></textarea></label></div>`,
-        () => {
+        `<p class="sub">${j.co} · ${j.loc}</p><div class="f"><label>Cover note<textarea id="cn" rows="5" placeholder="Why are you a great fit?"></textarea></label><label>Resume (.pdf or .docx)<input id="job-resume" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><small>${S.me.resumePath ? 'Leave empty to use your saved resume.' : 'Upload a resume to submit this application.'}</small></label></div>`,
+        async () => {
           const cn = $('#cn');
           if (!cn || cn.value.trim().length < 10) {
             toast('Add a short cover note (at least 10 characters)');
             return false;
           }
-          S.apps.unshift({ job: id, status: 'Applied', date: 'Today' });
-          notify('Application submitted', 'You applied for ' + j.t + ' at ' + j.co + '.', 'applications');
-          side();
-          go();
-          toast('Application submitted');
+          return commit('Application submitted.', async () => {
+            let uploadedPath;
+            try {
+              const resumePath = await uploadApplicationResume($('#job-resume')?.files?.[0]);
+              uploadedPath = resumePath === S.me.resumePath ? null : resumePath;
+              if (!resumePath) throw new Error('Upload a resume from your profile or this form before applying.');
+              const { error } = await supabase.from('job_applications').insert({
+                job_id: id,
+                applicant_id: S.me.id,
+                resume_path: resumePath,
+                cover_letter: cn.value.trim(),
+              });
+              if (error) throw error;
+            } catch (error) {
+              if (uploadedPath) {
+                const { error: cleanupError } = await supabase.storage.from('resumes').remove([uploadedPath]);
+                if (cleanupError) throw new Error(`${error.message}; resume cleanup failed: ${cleanupError.message}`);
+              }
+              throw error;
+            }
+          });
         },
         'Submit application'
       );
     };
 
-    const withdrawApp = i => {
-      S.apps.splice(i, 1);
-      side();
-      go();
-      toast('Application withdrawn');
-    };
+    const withdrawApp = id => commit('Application withdrawn.', async () => {
+      const { error } = await supabase.from('job_applications')
+        .update({ status: 'withdrawn' })
+        .eq('id', id)
+        .eq('applicant_id', S.me.id);
+      if (error) throw error;
+    });
 
     V.applications = () => {
       const st = ['Applied', 'Review', 'Interview', 'Offer'],
         c = s => S.apps.filter(a => a.status == s).length;
       return (
         head('Applications', 'Follow every application from submission to offer.', `<a class="btn" href="#jobs" onclick="customRoute('jobs');return false">Browse jobs</a>`) +
-        `<div class="grid stats">${st.map(s => stat(s == 'Review' ? 'Under review' : s, c(s), 'applications')).join('')}</div><div class="card">${S.apps.map((a, i) => { const j = J(a.job), p = (Math.max(1, st.indexOf(a.status) + 1) / 4) * 100; return `<div class="row"><div style="flex:1;min-width:0"><b>${j.t}</b><small>${j.co} · Applied ${a.date}</small><div class="bar"><i style="width:${p}%"></i></div></div><div class="acts" style="margin:0;align-items:center">${tag(a.status == 'Review' ? 'Review' : a.status)}<button class="btn g s" onclick="withdrawApp(${i})">Withdraw</button></div></div>`; }).join('') || '<div class="empty">No applications yet.</div>'}</div>`
+        `<div class="grid stats">${st.map(s => stat(s == 'Review' ? 'Under review' : s, c(s), 'applications')).join('')}</div><div class="card">${S.apps.map(a => { const j = J(a.job), p = (Math.max(1, st.indexOf(a.status) + 1) / 4) * 100; return `<div class="row"><div style="flex:1;min-width:0"><b>${j.t}</b><small>${j.co} · Applied ${a.date}</small><div class="bar"><i style="width:${p}%"></i></div></div><div class="acts" style="margin:0;align-items:center">${tag(a.status == 'Review' ? 'Review' : a.status)}${['Applied', 'Review', 'Interview'].includes(a.status) ? `<button class="btn g s" onclick="withdrawApp('${a.id}')">Withdraw</button>` : ''}${a.status === 'Offer' ? `<button class="btn s" onclick="chatApplication('${a.id}')">Message employer</button>` : ''}</div></div>`; }).join('') || '<div class="empty">No applications yet.</div>'}</div>`
       );
     };
 
-    const chat = a => {
-      if (!S.conv.find(c => c.a == a)) S.conv.unshift({ a, unread: 0, m: [] });
-      S.cur = a;
-      customRoute('messages');
+    const markConversationRead = async conversation => {
+      const { error } = await supabase.from('conversation_participants')
+        .update({ last_read_at: new Date(Date.now() - 5000).toISOString() })
+        .eq('conversation_id', conversation.id)
+        .eq('user_id', S.me.id);
+      if (error) throw error;
+    };
+
+    const chat = async alumniId => {
+      const conversation = S.conv.find(item => normalizeId(item.a) === normalizeId(alumniId));
+      if (!conversation) {
+        toast('Messaging is available after the alumni accepts your mentorship request.');
+        return;
+      }
+      try {
+        await markConversationRead(conversation);
+        S.cur = normalizeId(alumniId);
+        await reloadData();
+        customRoute('messages');
+      } catch (error) {
+        toast(error.message || 'Unable to open this conversation.');
+      }
+    };
+
+    const chatApplication = async applicationId => {
+      const application = S.apps.find(item => item.id === normalizeId(applicationId));
+      if (!application || application.status !== 'Offer') {
+        toast('Messaging is available after an alumni makes an offer.');
+        return;
+      }
+      try {
+        const { data, error } = await supabase.rpc('start_job_application_conversation', {
+          p_application_id: application.id,
+        });
+        if (error) throw error;
+        await reloadData();
+        const conversation = S.conv.find(item => normalizeId(item.id) === normalizeId(data));
+        if (!conversation) throw new Error('The offer conversation could not be loaded. Refresh and try again.');
+        await markConversationRead(conversation);
+        S.cur = normalizeId(conversation.a);
+        await reloadData();
+        customRoute('messages');
+      } catch (error) {
+        toast(error.message || 'Unable to open the offer conversation.');
+      }
     };
 
     V.messages = () => {
-      const cur = S.cur ? S.conv.find(c => c.a == S.cur) : null;
+      const cur = S.cur ? S.conv.find(c => normalizeId(c.a) === normalizeId(S.cur)) : null;
       return (
         head('Messages', 'Chat with alumni and mentors.') +
-        `<div class="card chat ${cur ? 'open' : ''}"><div class="cl">${S.conv.map(c => { const a = A(c.a), l = c.m[c.m.length - 1]; return `<div class="ci ${c.a == S.cur ? 'on' : ''}" onclick="S.cur=${c.a};S.conv.find(x=>x.a==${c.a}).unread=0;side();go()"><span class="av">${ini(a.name)}</span><div style="flex:1;min-width:0"><b>${a.name}</b><small>${l ? l.t : 'Say hello'}</small></div>${c.unread ? `<span class="n" style="background:var(--wine-hi);border-radius:99px;padding:1px 8px;font-size:11px">${c.unread}</span>` : ''}</div>`; }).join('')}</div>
+        `<div class="card chat ${cur ? 'open' : ''}"><div class="cl">${S.conv.map(c => { const a = A(c.a), l = c.m[c.m.length - 1]; return `<div class="ci ${normalizeId(c.a) === normalizeId(S.cur) ? 'on' : ''}" onclick="chat('${c.a}')"><span class="av">${ini(a.name)}</span><div style="flex:1;min-width:0"><b>${a.name}</b><small>${l ? l.t : 'Say hello'}</small></div>${c.unread ? `<span class="n" style="background:var(--wine-hi);border-radius:99px;padding:1px 8px;font-size:11px">${c.unread}</span>` : ''}</div>`; }).join('')}</div>
 <div class="ct">${cur ? `<div class="hd"><button class="btn g s back" onclick="S.cur=null;go()">Back</button> <b>${A(cur.a).name}</b><div class="mu">${A(cur.a).role}, ${A(cur.a).co}</div></div><div class="msgs" id="ms2">${cur.m.map(x => `<div class="m ${x.me ? 'me' : ''}">${x.t}<small>${x.time}</small></div>`).join('') || '<div class="empty">Start the conversation.</div>'}</div><div class="send"><input id="mi" placeholder="Write a message" onkeydown="if(event.key=='Enter')sendM()" aria-label="Message"><button class="btn" onclick="sendM()">Send</button></div>` : '<div class="empty" style="margin:auto">Select a conversation</div>'}</div></div>`
       );
     };
 
-    const sendM = () => {
+    const sendM = async () => {
       const input = $('#mi');
       const v = input ? input.value.trim() : '';
       if (!v) return;
-      const c = S.conv.find(x => x.a == S.cur);
+      const c = S.conv.find(x => normalizeId(x.a) === normalizeId(S.cur));
       if (!c) return;
-      c.m.push({ me: 1, t: v, time: 'Now' });
-      go();
-      const id = S.cur;
-      setTimeout(() => {
-        c.m.push({
-          me: 0,
-          t: ['Thanks for reaching out. Happy to help!', 'Great question. Let’s set up a quick call this week.', 'Send me your CV and I’ll take a look.'][c.m.length % 3],
-          time: 'Now',
+      const sent = await commit('Message sent.', async () => {
+        const { error } = await supabase.from('messages').insert({
+          conversation_id: c.id,
+          sender_id: S.me.id,
+          content: v,
         });
-        if (S.cur == id && (window.location.hash == '#messages' || window.location.pathname.includes('/messages'))) {
-          go();
-        } else {
-          c.unread++;
-          side();
-        }
-      }, 1400);
-      setTimeout(() => {
-        const m = $('#ms2');
-        if (m) m.scrollTop = 1e5;
-        const mi = $('#mi');
-        if (mi) mi.focus();
-      }, 50);
+        if (error) throw error;
+        await markConversationRead(c);
+      });
+      if (sent) {
+        const messages = $('#ms2');
+        if (messages) messages.scrollTop = messages.scrollHeight;
+        $('#mi')?.focus();
+      }
     };
 
     V.events = () =>
       head('Events', 'Discover what’s happening and reserve your seat.') +
-      `<div class="grid eq">${S.events.map(e => `<div class="card hov"><div style="display:flex;gap:14px">${fdate(e.d)}<div style="flex:1"><b>${e.t}</b><div class="sub" style="margin:0">${e.v}</div><div class="bar"><i style="width:${Math.min(100, ((e.reg + (e.mine ? 1 : 0)) / e.cap) * 100)}%"></i></div><small class="mu">${e.reg + (e.mine ? 1 : 0)} of ${e.cap} registered</small></div></div><div class="acts">${e.mine ? `${tag('Registered')}<button class="btn g s" onclick="regE(${e.id})">Cancel</button>` : `<button class="btn s" onclick="regE(${e.id})">Register</button>`}</div></div>`).join('')}</div>`;
+      `<div class="grid eq">${S.events.map(e => `<div class="card hov"><div style="display:flex;gap:14px">${fdate(e.d)}<div style="flex:1"><b>${e.t}</b><div class="sub" style="margin:0">${e.v}</div><div class="bar"><i style="width:${e.cap ? Math.min(100, (e.reg / e.cap) * 100) : 0}%"></i></div><small class="mu">${e.reg} of ${e.cap || 'unlimited'} registered</small></div></div><div class="acts">${e.mine ? `${tag('Registered')}<button class="btn g s" onclick="regE('${e.id}')">Cancel</button>` : `<button class="btn s" onclick="regE('${e.id}')">Register</button>`}</div></div>`).join('') || '<div class="empty">No upcoming events.</div>'}</div>`;
 
     const regE = id => {
       const e = S.events.find(x => x.id == id);
       if (!e) return;
-      e.mine = !e.mine;
-      if (e.mine) notify('Registered', 'You’re registered for ' + e.t + '.', 'events');
-      toast(e.mine ? 'You’re registered' : 'Registration cancelled');
-      go();
+      return commit(e.mine ? 'Event registration cancelled.' : 'You are registered for this event.', async () => {
+        if (e.mine) {
+          const { error } = await supabase.from('event_registrations')
+            .update({ attendance_status: 'cancelled' })
+            .eq('event_id', e.id)
+            .eq('user_id', S.me.id)
+            .eq('attendance_status', 'registered');
+          if (error) throw error;
+        } else {
+          const { error } = await supabase.from('event_registrations').insert({
+            event_id: e.id,
+            user_id: S.me.id,
+          });
+          if (error) throw error;
+        }
+      });
+    };
+
+    const markNotificationRead = id => commit('Notification marked as read.', async () => {
+      const { error } = await supabase.from('notifications')
+        .update({ is_read: true })
+        .eq('id', id)
+        .eq('user_id', S.me.id);
+      if (error) throw error;
+    });
+
+    const markNotificationsRead = () => commit('Notifications marked as read.', async () => {
+      const { error } = await supabase.from('notifications')
+        .update({ is_read: true })
+        .eq('user_id', S.me.id)
+        .eq('is_read', false);
+      if (error) throw error;
+    });
+
+    const openNotification = async (id, tab) => {
+      const notification = S.notes.find(item => item.id === id);
+      if (notification && !notification.read) {
+        const saved = await markNotificationRead(id);
+        if (!saved) return;
+      }
+      customRoute(tab);
     };
 
     V.notifications = () => {
       const t = S.tab.n || 'All',
         l = S.notes.filter(n => t == 'All' || !n.read);
       return (
-        head('Notifications', 'Updates and reminders from across Alumnex.', `<button class="btn g" onclick="S.notes.forEach(n=>n.read=true);side();go();toast('All caught up')">Mark all as read</button>`) +
-        `<div class="tools"><div class="seg">${['All', 'Unread'].map(x => `<button class="${x == t ? 'on' : ''}" onclick="S.tab.n='${x}';go()">${x}</button>`).join('')}</div></div><div class="card">${l.map(n => `<div class="nt ${n.read ? '' : 'un'}" onclick="S.notes[${S.notes.indexOf(n)}].read=true;side();customRoute('${n.to}')"><span class="pt"></span><div><b>${n.t}</b><div>${n.m}</div><small class="mu">${n.time}</small></div></div>`).join('') || '<div class="empty">You’re all caught up.</div>'}</div>`
+        head('Notifications', 'Updates and reminders from across Alumnex.', `<button class="btn g" onclick="markNotificationsRead()">Mark all as read</button>`) +
+        `<div class="tools"><div class="seg">${['All', 'Unread'].map(x => `<button class="${x == t ? 'on' : ''}" onclick="S.tab.n='${x}';go()">${x}</button>`).join('')}</div></div><div class="card">${l.map(n => `<div class="nt ${n.read ? '' : 'un'}" onclick="openNotification('${n.id}','${n.to}')"><span class="pt"></span><div><b>${n.t}</b><div>${n.m}</div><small class="mu">${n.time}</small></div></div>`).join('') || '<div class="empty">You’re all caught up.</div>'}</div>`
       );
     };
 
@@ -544,8 +664,12 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       modal(
         'Sign out of Alumnex?',
         '<p class="sub" style="margin:0">You’ll need to sign in again to open your dashboard.</p>',
-        () => {
-          logoutDemoUser();
+        async () => {
+          const { error } = await createSupabaseBrowserClient().auth.signOut();
+          if (error) {
+            toast(error.message);
+            return;
+          }
           router.replace('/login');
         },
         'Sign out'
@@ -601,31 +725,42 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
     window.side = side;
     window.addS = addS;
     window.rmS = rmS;
+    window.setVisibility = setVisibility;
+    window.uploadResume = uploadResume;
     window.saveP = saveP;
     window.reqM = reqM;
     window.cancelReq = cancelReq;
     window.applyM = applyM;
     window.withdrawApp = withdrawApp;
     window.regE = regE;
+    window.markNotificationsRead = markNotificationsRead;
+    window.openNotification = openNotification;
     window.chat = chat;
+    window.chatApplication = chatApplication;
     window.sendM = sendM;
     window.closeSearch = closeSearch;
     window.signOut = signOut;
     window.customRoute = customRoute;
     window.$ = s => root.querySelector(s);
 
-    try {
-      const sess = getDemoSession();
-      if (sess && sess.name) {
-        S.me.name = sess.name;
-        side();
-      }
-    } catch {}
-
     const hashTab = window.location.hash ? window.location.hash.slice(1) : null;
     const pathSeg = pathname.split('/')[2];
     const resolvedTab = hashTab && V[hashTab] ? hashTab : tabFromPath[initialTab] || tabFromPath[pathSeg] || 'dashboard';
-    customRoute(resolvedTab);
+    let active = true;
+    const page = $('#page');
+    const initializeDashboard = async () => {
+      if (!page) return;
+      page.innerHTML = '<div class="card" role="status">Loading your Alumnex dashboard…</div>';
+      try {
+        await reloadData();
+        if (active) customRoute(resolvedTab);
+      } catch (error) {
+        if (!active) return;
+        page.innerHTML = `<div class="card" role="alert"><h3>Unable to load your dashboard</h3><p>${esc(error.message || 'Please try again.')}</p><button class="btn" onclick="retryDashboard()">Try again</button></div>`;
+      }
+    };
+    window.retryDashboard = initializeDashboard;
+    initializeDashboard();
 
     setTimeout(() => {
       const top = $('#top');
@@ -639,6 +774,8 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
     window.addEventListener('hashchange', onHashChange);
 
     return () => {
+      active = false;
+      delete window.retryDashboard;
       root.removeEventListener('click', handleLinkClick);
       window.removeEventListener('hashchange', onHashChange);
       document.removeEventListener('keydown', onKeyDown);
@@ -675,8 +812,8 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
                 <span className="dot" id="bd" />
               </a>
               <a className="chip2" href="#profile" aria-label="Profile" onClick={e => { e.preventDefault(); if (window.customRoute) window.customRoute('profile'); }}>
-                <span className="av" id="hav">RA</span>
-                <span><b id="mnm">Rafi Ahmed</b><small>Student</small></span>
+                <span className="av" id="hav">U</span>
+                <span><b id="mnm">My profile</b><small>Student</small></span>
               </a>
               <button className="ib" id="so-btn" aria-label="Sign out" title="Sign out" onClick={() => window.signOut && window.signOut()}>
                 <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/></svg>

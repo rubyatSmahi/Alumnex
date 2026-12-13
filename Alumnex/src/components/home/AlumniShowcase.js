@@ -4,11 +4,9 @@ import big_banner from '../../../public/images/Big_banner.jpg';
 import featured_mobile_banner from '../../../public/images/Featured_mobile_banner.jpg';
 import ParallaxText from '@/components/ui/ParallaxText';
 import { Wrapper, Inner, ImageContainer, ParallaxImages, Div } from './AlumniShowcase.styles';
-import RevealCover from '@/components/ui/RevealCover';
-import { useIsMobile } from '@/lib/useIsMobile';
 export const imageVariants = {
     hidden: {
-        scale: 1.6,
+        scale: 1.04,
     },
     visible: {
         scale: 1,
@@ -20,13 +18,14 @@ export const imageVariants = {
     },
 };
 const Featured = () => {
-    const isMobile = useIsMobile();
     return (<Wrapper id="directory">
       <Inner>
         <ImageContainer>
-          <RevealCover />
           <Div variants={imageVariants} initial="hidden" whileInView="visible" viewport={{ amount: 0.25, once: true }}>
-            {isMobile ? (<Image src={featured_mobile_banner} alt="Alumnex alumni community" fill sizes="(max-width: 768px) 90vw, 85vw"/>) : (<Image src={big_banner} alt="Alumnex alumni community" fill sizes="(max-width: 768px) 90vw, 85vw"/>)}
+            <picture>
+              <source media="(max-width: 768px)" srcSet={featured_mobile_banner.src}/>
+              <Image src={big_banner} alt="Alumnex alumni community" fill priority sizes="(max-width: 768px) 90vw, (max-width: 1778px) 90vw, 1600px"/>
+            </picture>
           </Div>
         </ImageContainer>
         <h2>One community. Many paths.</h2>
@@ -34,6 +33,7 @@ const Featured = () => {
           <ParallaxText baseVelocity={-4}>
             Alumni connections · Career mentorship · Community events ·
           </ParallaxText>
+          <span className="parallax-static">Alumni connections · Career mentorship · Community events</span>
         </ParallaxImages>
       </Inner>
     </Wrapper>);

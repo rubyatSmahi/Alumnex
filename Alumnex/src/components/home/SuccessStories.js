@@ -39,7 +39,10 @@ const ProfessionalFuture = () => {
         </Stats>
       </Inner>
       <Banner>
-        {isMobile ? (<Image src={future_mobile_banner} alt="Alumni community gathering" fill sizes="100vw"/>) : (<Image src={future_banner} alt="Alumni community gathering" fill sizes="100vw"/>)}
+        <picture>
+          <source media="(max-width: 768px)" srcSet={future_mobile_banner.src}/>
+          <Image src={future_banner} alt="Alumni community gathering" fill sizes="100vw"/>
+        </picture>
       </Banner>
     </Wrapper>);
 };

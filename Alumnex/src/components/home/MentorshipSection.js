@@ -2,7 +2,6 @@
 import Image from 'next/image';
 import { Wrapper, Inner, Header, BannerCtn, Edges, Edge, Title, BriefNote, } from './MentorshipSection.styles';
 import MaskText from '@/components/ui/MaskText';
-import RevealCover from '@/components/ui/RevealCover';
 import { Div } from './AlumniShowcase.styles';
 import { imageVariants } from './AlumniShowcase';
 import { useIsMobile } from '@/lib/useIsMobile';
@@ -23,7 +22,6 @@ const MentorshipSection = () => {
             </>)}
         </Header>
         <BannerCtn>
-          <RevealCover />
           <Div variants={imageVariants} initial="hidden" whileInView="visible" viewport={{ amount: 0.25, once: true }}>
             <Image src={mentorship_image} alt="An alumna greeting a colleague" fill sizes="(max-width: 768px) 90vw, 85vw"/>
           </Div>

@@ -2,7 +2,7 @@
 import { styled } from 'styled-components';
 export const Wrapper = styled.section ``;
 export const Inner = styled.div `
-  max-width: 1440px;
+  max-width: 1600px;
   width: 90%;
   margin: 12.38rem auto 0;
 
@@ -111,6 +111,14 @@ export const Offers = styled.div `
       grid-template-columns: 1fr;
     }
   }
+
+  @media (min-width: 600px) and (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    &:last-child {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
 `;
 export const OfferCard = styled.div `
   overflow: hidden;
@@ -129,5 +137,9 @@ export const OfferCard = styled.div `
 
   @media (max-width: 768px) {
     min-height: 20rem;
+  }
+
+  @media (min-width: 600px) and (max-width: 900px) {
+    min-height: 27rem;
   }
 `;

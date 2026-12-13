@@ -9,7 +9,7 @@ export const Wrapper = styled.section `
 `;
 export const Inner = styled.div `
   width: 90%;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto;
 `;
 export const Header = styled.header `
@@ -63,6 +63,12 @@ export const CardContainer = styled.div `
     grid-auto-rows: 1fr;
     gap: 2rem;
   }
+
+  @media (min-width: 600px) and (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    gap: 1.5rem;
+  }
 `;
 export const Card = styled.div `
   min-width: 0;
@@ -76,6 +82,10 @@ export const Card = styled.div `
 
   @media (max-width: 768px) {
     min-height: 27.5rem;
+  }
+
+  @media (min-width: 600px) and (max-width: 900px) {
+    min-height: 32rem;
   }
 `;
 export const TextCtn = styled.div `
@@ -150,7 +160,20 @@ export const Stats = styled.div `
     margin: 3.75rem auto;
   }
 
+  @media (min-width: 600px) and (max-width: 900px) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 4rem auto;
+  }
+
   @media (max-width: 360px) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 1rem;
+  }
+
+  @media (max-width: 599px) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.5rem 1rem;
@@ -177,11 +200,35 @@ export const Stat = styled.div `
 
   @media (max-width: 768px) {
     h1 {
-      font-size: 1.25rem;
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+    }
+
+    p {
+      font-size: clamp(0.65rem, 1.3vw, 0.875rem);
+      line-height: 1.35;
+    }
+  }
+
+  @media (max-width: 599px) {
+    h1 {
+      font-size: 1.5rem;
     }
 
     p {
       font-size: 0.75rem;
+    }
+  }
+
+  @media (min-width: 600px) and (max-width: 900px) {
+    gap: 0.5rem;
+
+    h1 {
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+    }
+
+    p {
+      font-size: clamp(0.65rem, 1.3vw, 0.875rem);
+      line-height: 1.35;
     }
   }
 `;
@@ -199,20 +246,27 @@ export const Banner = styled.div `
   height: 45rem;
   width: 100%;
   position: relative;
+  overflow: hidden;
 
   img {
     object-fit: cover;
+  }
+
+  picture {
+    position: absolute;
+    inset: 0;
   }
 
   @media (max-width: 1024px) {
     height: 35rem;
   }
 
+  @media (min-width: 769px) and (max-width: 900px) {
+    height: 30rem;
+  }
+
   @media (max-width: 768px) {
-    height: 31.25rem;
-    img {
-      object-fit: cover;
-    }
+    height: 28rem;
   }
 
   @media (max-width: 480px) {

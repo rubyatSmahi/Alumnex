@@ -7,7 +7,7 @@ export const Inner = styled.div `
   flex-direction: column;
   align-items: center;
   margin: 6.25rem auto 0;
-  max-width: 1440px;
+  max-width: 1600px;
   width: 90%;
 
   h2 {
@@ -29,10 +29,11 @@ export const Inner = styled.div `
   }
 `;
 export const ImageContainer = styled.div `
-  max-width: 85rem;
+  max-width: 100%;
   margin: 0 auto;
   position: relative;
   width: 100%;
+  height: clamp(23.75rem, 44vw, 35rem);
   overflow: hidden;
   border-radius: 0.75rem;
 
@@ -41,12 +42,14 @@ export const ImageContainer = styled.div `
     border-radius: 0.75rem;
   }
 
+  picture {
+    position: absolute;
+    inset: 0;
+  }
+
   @media (max-width: 768px) {
     border-radius: 0.5rem;
-
-    img {
-      height: 23.75rem;
-    }
+    height: 23.75rem;
   }
 `;
 export const ParallaxImages = styled.div `
@@ -62,17 +65,28 @@ export const ParallaxImages = styled.div `
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
+
+  .parallax-static {
+    display: none;
+  }
+
+  @media (max-width: 900px) {
+    .parallax {
+      display: none;
+    }
+
+    .parallax-static {
+      display: block;
+      text-align: center;
+      white-space: normal;
+      line-height: 1.5;
+    }
+  }
 `;
 export const Div = styled(motion.div) `
   position: relative;
-  height: 35rem;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
 
-  @media (max-width: 599px) {
-    height: 23.75rem;
-    
-     img {
-      object-fit: cover;
-     }
-  }
 `;

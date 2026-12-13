@@ -2,9 +2,31 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AlumnexLogo from '@/components/layout/AlumnexLogo';
-import { getDemoUsers, getRoleHome, loginDemoUser, registerDemoUser, resetDemoData } from '@/lib/demo-auth';
+import { createSupabaseAuthClient, createSupabaseBrowserClient } from '@/lib/supabase/browser';
+
+function getRoleHome(role) {
+  return `/${role}/dashboard`;
+}
+
+function getRegistrationErrorMessage(error) {
+  const message = String(error?.message || '').toLowerCase();
+  const code = String(error?.code || '').toLowerCase();
+  if (error?.status === 429 || message.includes('rate limit') || code.includes('rate_limit')) {
+    return 'Too many registration attempts. Please wait a few minutes and try again.';
+  }
+  if (message.includes('already registered') || message.includes('already exists') || code.includes('already')) {
+    return 'An account with this email already exists. Sign in or reset your password instead.';
+  }
+  if (message.includes('password') && (message.includes('weak') || message.includes('short'))) {
+    return 'Choose a stronger password and try again.';
+  }
+  if (message.includes('email') && message.includes('invalid')) {
+    return 'Enter a valid email address and try again.';
+  }
+  return error?.message || 'Unable to create your account. Please try again.';
+}
 
 const authPillarIcons = {
   login: [
@@ -151,6 +173,7 @@ export function LoginPage() {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
 
   function validateField(field, value) {
     const error = field === 'email' ? validateEmail(value) : value ? '' : 'Enter your password.';
@@ -158,7 +181,7 @@ export function LoginPage() {
     return error;
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     const errors = {
       email: validateEmail(email),
@@ -169,45 +192,49 @@ export function LoginPage() {
     setBusy(true);
     setMessage('');
     try {
-      const result = loginDemoUser(email, password, remember);
-      if (result.error) {
-        setMessageType('error');
-        setMessage(result.error);
-        setBusy(false);
-        return;
+      const supabase = createSupabaseAuthClient(remember);
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role, status')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      if (profileError) {
+        await supabase.auth.signOut();
+        throw profileError;
       }
-      router.push(getRoleHome(result.user.role));
+      if (!profile || profile.status !== 'active') {
+        await supabase.auth.signOut();
+        throw new Error('This account is not currently active. Contact your administrator.');
+      }
+
+      let destination = getRoleHome(profile.role);
+      if (profile.role === 'alumni') {
+        const { data: alumni, error: alumniError } = await supabase
+          .from('alumni_profiles')
+          .select('verification_status')
+          .eq('profile_id', data.user.id)
+          .maybeSingle();
+        if (alumniError) {
+          await supabase.auth.signOut();
+          throw alumniError;
+        }
+        if (!alumni) throw new Error('Your alumni profile is missing. Contact the administrator.');
+        if (alumni.verification_status !== 'verified') destination = '/alumni-verification';
+      }
+
+      if (!['student', 'alumni', 'admin'].includes(profile.role)) {
+        await supabase.auth.signOut();
+        throw new Error('This account has an unsupported role. Contact the administrator.');
+      }
+      router.replace(destination);
     } catch (error) {
       setMessageType('error');
-      setMessage(error.message || 'Unable to access demo accounts in this browser.');
+      setMessage(error.message || 'Unable to sign in. Please try again.');
+    } finally {
       setBusy(false);
-    }
-  }
-
-  function fillDemoAccount(role) {
-    try {
-      const user = getDemoUsers().find((account) => account.role === role && account.status === 'approved');
-      if (!user) throw new Error('No approved demo account was found for this role.');
-      setEmail(user.email);
-      setPassword(user.password);
-      setFieldErrors({});
-      setMessage('');
-    } catch (error) {
-      setMessageType('error');
-      setMessage(error.message);
-    }
-  }
-
-  function resetData() {
-    try {
-      resetDemoData();
-      setEmail('');
-      setPassword('');
-      setMessageType('success');
-      setMessage('Demo accounts reset. You can sign in with any sample account below.');
-    } catch (error) {
-      setMessageType('error');
-      setMessage(error.message || 'Unable to reset demo data.');
     }
   }
 
@@ -252,16 +279,11 @@ export function LoginPage() {
           <span>{busy ? 'Signing in…' : 'Sign in'}</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </button>
-        <p className="auth-fine">Demo accounts are stored in this browser only. Create one first, then sign in with it.</p>
+        <p className="auth-fine">Sign in with your Alumnex account. New users can create an account below.</p>
       </form>
       <div className="auth-demo">
-        <div className="auth-demo-heading"><strong>Try a demo account</strong><span>Local preview only</span></div>
-        <div className="auth-demo-actions">
-          <button type="button" onClick={() => fillDemoAccount('admin')}>Admin</button>
-          <button type="button" onClick={() => fillDemoAccount('alumni')}>Alumni</button>
-          <button type="button" onClick={() => fillDemoAccount('student')}>Student</button>
-        </div>
-        <button className="auth-reset" type="button" onClick={resetData}>Reset demo accounts</button>
+        <div className="auth-demo-heading"><strong>Demo accounts</strong><span>Supabase Auth</span></div>
+        <p className="auth-fine">Ask the project owner for the locally configured demo account details.</p>
       </div>
     </AuthFrame>
   );
@@ -270,11 +292,31 @@ export function LoginPage() {
 export function RegisterPage() {
   const router = useRouter();
   const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', role: 'student', department: '', batch: '' });
+  const [departments, setDepartments] = useState([]);
+  const [departmentLoadError, setDepartmentLoadError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadDepartments() {
+      try {
+        const { data, error } = await createSupabaseBrowserClient()
+          .from('departments')
+          .select('name')
+          .order('name');
+        if (error) throw error;
+        if (active) setDepartments(data.map((department) => department.name));
+      } catch (error) {
+        if (active) setDepartmentLoadError(error.message || 'Unable to load departments.');
+      }
+    }
+    loadDepartments();
+    return () => { active = false; };
+  }, []);
 
   function update(field, value) {
     const updatedForm = { ...form, [field]: value };
@@ -304,8 +346,9 @@ export function RegisterPage() {
     if (form[field] || fieldErrors[field]) validateField(field);
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
+    if (submitting.current) return;
     const fields = ['name', 'email', 'department', 'batch', 'password', 'confirmPassword'];
     const errors = fields.reduce((result, field) => {
       result[field] = validateRegistrationField(field, form[field], form.role, form.password);
@@ -318,26 +361,72 @@ export function RegisterPage() {
       return;
     }
 
+    submitting.current = true;
+    const submission = { ...form };
     setBusy(true);
     setMessage('');
     try {
-      const result = registerDemoUser(form);
-      if (result.error) {
+      const supabase = createSupabaseBrowserClient();
+      const { data: department, error: departmentError } = await supabase
+        .from('departments')
+        .select('id')
+        .eq('name', submission.department.trim())
+        .maybeSingle();
+      if (departmentError) throw departmentError;
+      if (!department) throw new Error('Choose a department configured by the administrator.');
+
+      let batchId = null;
+      if (submission.role === 'alumni') {
+        const { data: batch, error: batchError } = await supabase
+          .from('batches')
+          .select('id')
+          .eq('graduation_year', Number(submission.batch))
+          .maybeSingle();
+        if (batchError) throw batchError;
+        if (!batch) throw new Error('This graduation year is not configured. Contact your administrator.');
+        batchId = batch.id;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: submission.email.trim(),
+        password: submission.password,
+        options: {
+          data: {
+            full_name: submission.name.trim(),
+            role: submission.role,
+            department_id: department.id,
+            batch_id: batchId,
+            expected_graduation_year: submission.role === 'student' ? Number(submission.batch) : null,
+            student_id: submission.role === 'student'
+              ? `STU-${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
+              : null,
+          },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
+
+      if (submission.role === 'alumni') {
+        if (data.session) {
+          router.replace('/alumni-verification');
+          return;
+        }
         setMessageType('error');
-        setMessage(result.error);
-        setBusy(false);
+        setMessage('The account was created, but automatic sign-in was unavailable. Try signing in; if that fails, check the Supabase email-confirmation setting.');
         return;
       }
-      if (result.user.role === 'alumni') {
-        setMessageType('success');
-        setMessage('Your alumni registration is submitted. You can sign in after an administrator approves it.');
-        setBusy(false);
-        return;
+
+      if (data.session) {
+        router.replace('/student/dashboard');
+      } else {
+        setMessageType('error');
+        setMessage('The account was created, but automatic sign-in was unavailable. Try signing in; if that fails, check the Supabase email-confirmation setting.');
       }
-      router.push('/student/dashboard');
     } catch (error) {
       setMessageType('error');
-      setMessage(error.message || 'Unable to save your demo account.');
+      setMessage(getRegistrationErrorMessage(error));
+    } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -377,14 +466,11 @@ export function RegisterPage() {
         <div className="auth-fields-row">
           <div className="auth-field">
             <label htmlFor="register-department">Department</label>
-            <input id="register-department" type="text" list="register-departments" value={form.department} onChange={(event) => update('department', event.target.value)} onBlur={() => blurField('department')} placeholder="e.g. Computer Science" aria-invalid={Boolean(fieldErrors.department)} aria-describedby="register-department-error" />
+            <input id="register-department" type="text" list="register-departments" value={form.department} onChange={(event) => update('department', event.target.value)} onBlur={() => blurField('department')} placeholder="Select your department" aria-invalid={Boolean(fieldErrors.department)} aria-describedby="register-department-error" />
             <datalist id="register-departments">
-              <option value="Computer Science" />
-              <option value="Business" />
-              <option value="Electrical Engineering" />
-              <option value="Data Science" />
-              <option value="Public Health" />
+              {departments.map((department) => <option key={department} value={department} />)}
             </datalist>
+            {departmentLoadError && <p className="auth-error" role="alert">{departmentLoadError}</p>}
             <p className="auth-error" id="register-department-error" role="alert">{fieldErrors.department}</p>
           </div>
           <div className="auth-field">
@@ -407,9 +493,9 @@ export function RegisterPage() {
           <input id="register-confirm" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={form.confirmPassword} onChange={(event) => update('confirmPassword', event.target.value)} onBlur={() => blurField('confirmPassword')} placeholder="Enter your password again" aria-invalid={Boolean(fieldErrors.confirmPassword)} aria-describedby="register-confirm-error" />
           <p className="auth-error" id="register-confirm-error" role="alert">{fieldErrors.confirmPassword}</p>
         </div>
-        <p className="auth-fine">Demo accounts are stored in this browser only. Administrator accounts are invite-only.</p>
+        <p className="auth-fine">Administrator accounts are created by the project owner.</p>
         {message && <p className={`auth-message auth-message--${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</p>}
-        <button className="auth-submit" type="submit" disabled={busy}>
+        <button className="auth-submit" type="submit" disabled={busy || Boolean(departmentLoadError) || !departments.length}>
           <span>{busy ? 'Creating account…' : 'Create account'}</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </button>
@@ -433,24 +519,90 @@ function PasswordStrength({ value }) {
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
-    setSent(true);
+    setBusy(true);
+    setErrorMessage('');
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset-password`,
+      });
+      if (error) throw error;
+      setSent(true);
+    } catch (error) {
+      setErrorMessage(error.message || 'Unable to send password recovery instructions.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <AuthRecoveryFrame
       eyebrow="Account recovery"
       title="Reset your password"
-      description="Enter your account email. In this demo, recovery is simulated and no email is sent."
+      description="Enter your account email and we’ll send password recovery instructions."
       footer={<>Remembered your password? <Link href="/login">Back to sign in</Link></>}
     >
       <form className="auth-form" onSubmit={submit}>
         <label htmlFor="recovery-email">Email address</label>
         <input id="recovery-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@university.edu" />
-        {sent && <p className="auth-message is-success" role="status">If an account exists for {email}, recovery instructions would be sent. Email delivery is not enabled in this demo.</p>}
-        <button className="auth-submit" type="submit">Continue<span aria-hidden="true">→</span></button>
+        {sent && <p className="auth-message is-success" role="status">If an account exists for {email}, recovery instructions have been sent.</p>}
+        {errorMessage && <p className="auth-message auth-message--error" role="alert">{errorMessage}</p>}
+        <button className="auth-submit" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Continue'}<span aria-hidden="true">→</span></button>
+      </form>
+    </AuthRecoveryFrame>
+  );
+}
+
+export function ResetPasswordPage() {
+  const router = useRouter();
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    if (password.length < 8 || password !== confirmation) {
+      setMessageType('error');
+      setMessage(password.length < 8 ? 'Use at least 8 characters.' : 'Passwords don’t match.');
+      return;
+    }
+
+    setBusy(true);
+    setMessage('');
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      router.replace('/login');
+    } catch (error) {
+      setMessageType('error');
+      setMessage(error.message || 'Unable to update your password.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthRecoveryFrame
+      eyebrow="Account recovery"
+      title="Choose a new password"
+      description="Enter a new password for your Alumnex account."
+      footer={<>Back to <Link href="/login">sign in</Link></>}
+    >
+      <form className="auth-form" onSubmit={submit}>
+        <label htmlFor="reset-password">New password</label>
+        <input id="reset-password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} />
+        <label htmlFor="reset-confirm-password">Confirm password</label>
+        <input id="reset-confirm-password" type="password" autoComplete="new-password" required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
+        {message && <p className={`auth-message auth-message--${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>{message}</p>}
+        <button className="auth-submit" type="submit" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
       </form>
     </AuthRecoveryFrame>
   );

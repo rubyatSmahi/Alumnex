@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { getDemoSession, logoutDemoUser } from '@/lib/demo-auth';
+import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
+import { escapeHtml, loadAdminDashboard } from '@/lib/supabase/dashboard-data';
 import './admin-dashboard.css';
 
 export default function AdminDashboard({ initialTab = 'overview' }) {
@@ -11,22 +12,6 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    // Check session
-    try {
-      const session = getDemoSession();
-      if (!session) {
-        router.replace('/login');
-        return;
-      }
-      if (session.role !== 'admin') {
-        router.replace(`/${session.role}/dashboard`);
-        return;
-      }
-    } catch {
-      router.replace('/login');
-      return;
-    }
-
     const root = containerRef.current;
     if (!root) return;
 
@@ -34,50 +19,54 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
     const ini = n => (n || '').split(' ').map(x => x[0]).join('').slice(0, 2);
 
     const D = {
-      me: { n: 'Administrator' },
-      depts: ['Computer Science', 'Business', 'Electrical Engineering', 'Law', 'Architecture', 'Medicine'],
-      people: [
-        ['Nadia Khan', 'Alumni', 'Computer Science', 2022, 'Pending'],
-        ['Jason Rivera', 'Student', 'Business', 2027, 'Active'],
-        ['Sana Tariq', 'Alumni', 'Electrical Engineering', 2021, 'Pending'],
-        ['Marcus Bell', 'Alumni', 'Law', 2018, 'Verified'],
-        ['Amelia Hart', 'Alumni', 'Medicine', 2016, 'Verified'],
-        ['Rafi Ahmed', 'Student', 'Computer Science', 2026, 'Active'],
-        ['Lena Fischer', 'Alumni', 'Architecture', 2019, 'Verified'],
-        ['Omar Siddiqui', 'Student', 'Electrical Engineering', 2027, 'Active'],
-        ['Priya Nair', 'Alumni', 'Business', 2020, 'Pending'],
-        ['Daniel Okafor', 'Alumni', 'Computer Science', 2015, 'Verified'],
-        ['Chloe Martin', 'Student', 'Law', 2028, 'Suspended'],
-        ['Tahmid Rahman', 'Alumni', 'Business', 2017, 'Rejected'],
-        ['Isabel Cruz', 'Student', 'Medicine', 2026, 'Active'],
-        ['Henry Wallace', 'Alumni', 'Architecture', 2014, 'Verified'],
-      ].map((p, i) => ({
-        id: i + 1,
-        name: p[0],
-        type: p[1],
-        dept: p[2],
-        batch: p[3],
-        status: p[4],
-        email: p[0].toLowerCase().replace(/\s+/g, '.') + '@mail.com',
-      })),
-      events: [
-        { id: 1, t: 'Alumni Meet-up', d: '2026-11-22', v: 'Main Hall', cap: 200, reg: 164, type: 'Alumni' },
-        { id: 2, t: 'Career Mentorship Fair', d: '2026-12-03', v: 'Innovation Centre', cap: 300, reg: 212, type: 'University' },
-        { id: 3, t: 'Annual Homecoming Gala', d: '2026-12-15', v: 'Grand Ballroom', cap: 400, reg: 388, type: 'Alumni' },
-        { id: 4, t: 'Research Showcase', d: '2027-01-12', v: 'Library Atrium', cap: 150, reg: 61, type: 'University' },
-      ],
-      posts: [
-        { id: 1, t: 'Winter convocation details', k: 'Announcement', s: 'Published', a: 'Registrar', d: 'Nov 17' },
-        { id: 2, t: 'Meet this year’s mentors', k: 'Post', s: 'Published', a: 'Alumni Office', d: 'Nov 14' },
-        { id: 3, t: 'Scholarship fund update', k: 'Announcement', s: 'Draft', a: 'Admin', d: 'Nov 12' },
-        { id: 4, t: 'Class of 2016 reunion recap', k: 'Post', s: 'Draft', a: 'Events Team', d: 'Nov 9' },
-      ],
-      note: [
-        ['New registration', 'Nadia Khan requested verification', '12 min ago'],
-        ['Event full', 'Homecoming Gala is at 97%', '1 hr ago'],
-        ['Report ready', 'October engagement report', 'Yesterday'],
-      ],
+      me: { id: '', n: '', email: '' },
+      depts: [],
+      departments: [],
+      batches: [],
+      people: [],
+      events: [],
+      posts: [],
+      note: [],
+      verification: [],
+      recordVerifications: [],
+      registrations: [],
+      stats: {},
+      donations: {},
+      donationRecords: [],
     };
+    const supabase = createSupabaseBrowserClient();
+    let active = true;
+
+    async function reloadData() {
+      const data = await loadAdminDashboard(supabase);
+      Object.assign(D, data, {
+        depts: data.departments.map(department => department.name),
+        posts: data.posts.map(post => ({
+          id: post.id,
+          t: post.t,
+          k: post.source === 'story' ? 'Success story' : 'Announcement',
+          s: post.status,
+          a: post.author,
+          d: post.date,
+          source: post.source,
+          row: post,
+        })),
+      });
+    }
+
+    async function commit(message, action) {
+      try {
+        await action();
+        await reloadData();
+        badges();
+        go();
+        toast(message);
+        return true;
+      } catch (error) {
+        toast(error.message || 'Unable to save your changes.');
+        return false;
+      }
+    }
 
     const ic = {
       overview: 'M3 12 12 3l9 9M5 10v10h14V10',
@@ -88,6 +77,8 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
       events: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
       content: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
       analytics: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
+      departments: 'M3 21h18M5 21V7l7-4 7 4v14M9 10h1M14 10h1M9 14h1M14 14h1',
+      batches: 'M4 5h16M4 10h16M4 15h16M4 20h16',
       settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z',
     };
 
@@ -100,6 +91,8 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
       ['events', 'Events'],
       ['content', 'Content'],
       ['analytics', 'Analytics & reports'],
+      ['departments', 'Departments'],
+      ['batches', 'Graduation batches'],
       ['settings', 'Settings'],
     ];
 
@@ -108,8 +101,8 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
       overview: 'overview',
       users: 'users',
       registrations: 'users',
-      batches: 'users',
-      departments: 'users',
+      batches: 'batches',
+      departments: 'departments',
       alumni: 'alumni',
       students: 'students',
       verification: 'verification',
@@ -129,10 +122,12 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
       events: '/admin/events',
       content: '/admin/content',
       analytics: '/admin/reports',
+      departments: '/admin/departments',
+      batches: '/admin/batches',
       settings: '/admin/settings',
     };
 
-    const pend = () => D.people.filter(p => p.type === 'Alumni' && p.status === 'Pending').length;
+    const pend = () => D.verification.length;
 
     function toast(m) {
       const t = $('#toast');
@@ -151,8 +146,16 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
       mod.classList.add('show');
       const ms = $('#ms');
       if (ms) {
-        ms.onclick = () => {
-          if (save() !== false) closeM();
+        ms.onclick = async () => {
+          if (ms.disabled) return;
+          ms.disabled = true;
+          try {
+            if (await save() !== false) closeM();
+          } catch (error) {
+            toast(error.message || 'Unable to complete this action.');
+          } finally {
+            ms.disabled = false;
+          }
         };
       }
     }
@@ -164,53 +167,19 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
 
     const tag = s => `<span class="tag t-${s}">${s}</span>`;
 
-    function line(a, b, w = 560, h = 220) {
-      const m = Math.max(...a, ...b) * 1.1;
-      return `<div class="cw" data-a="${a}" data-b="${b}" data-m="${m}" data-w="${w}" data-h="${h}">${lineS(a, b, w, h)}<div class="xh"></div><i class="pd" style="--c:#c9a45c"></i><i class="pd" style="--c:#6f8fd8"></i><div class="tp"></div></div>`;
-    }
-
-    function lineS(a, b, w = 560, h = 220) {
-      const m = Math.max(...a, ...b) * 1.1,
-        x = i => 30 + (i * (w - 50)) / (a.length - 1),
-        y = v => h - 26 - (v / m) * (h - 46),
-        P = s => s.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join('');
-      return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Growth chart"><defs><linearGradient id="gg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c9a45c" stop-opacity=".35"/><stop offset="1" stop-color="#c9a45c" stop-opacity="0"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="30" x2="${w - 20}" y1="${20 + (i * (h - 46)) / 3}" y2="${20 + (i * (h - 46)) / 3}" stroke="#fff" stroke-opacity=".07"/>`).join('')}
-<path d="${P(a)}L${x(a.length - 1)} ${h - 26}L30 ${h - 26}Z" fill="url(#gg)"/><path d="${P(a)}" fill="none" stroke="#c9a45c" stroke-width="2.5" pathLength="1" class="dr"/><path d="${P(b)}" fill="none" stroke="#6f8fd8" stroke-width="2.5" pathLength="1" class="dr" style="animation-delay:.6s"/>
-${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${l}</text>`).join('')}</svg>`;
-    }
-
-    function bars(v, l, w = 560, h = 200) {
-      const m = Math.max(...v),
-        bw = (w - 40) / v.length;
-      return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Bar chart">${v.map((n, i) => {
-        const bh = (n / m) * (h - 50);
-        return `<rect x="${30 + i * bw + 8}" y="${h - 26 - bh}" width="${bw - 16}" height="${bh}" rx="6" class="gr" style="animation-delay:${i * 90}ms" fill="${i == v.length - 1 ? '#6f8fd8' : '#1d3066'}" stroke="#c9a45c" stroke-opacity="${i == v.length - 1 ? 0.8 : 0.25}"/><text x="${30 + i * bw + bw / 2}" y="${h - 8}" text-anchor="middle">${l[i]}</text>`;
-      }).join('')}</svg>`;
-    }
-
-    function donut(v, l) {
-      const t = v.reduce((a, b) => a + b),
-        c = ['#c9a45c', '#6f8fd8', '#1d3066', '#7a5c25', '#ecd7a0', '#2a3f7a'];
-      let o = 0;
-      return `<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"><svg class="dn-svg" viewBox="0 0 42 42" width="150" role="img" aria-label="By department">${v.map((n, i) => {
-        const s = `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${c[i]}" stroke-width="6" stroke-dasharray="${(n / t) * 100} ${100 - (n / t) * 100}" stroke-dashoffset="${25 - o}"/>`;
-        o += (n / t) * 100;
-        return s;
-      }).join('')}</svg><div>${l.map((x, i) => `<div style="margin:3px 0"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c[i]};margin-right:8px"></span>${x} <small style="color:var(--muted)">${Math.round((v[i] / t) * 100)}%</small></div>`).join('')}</div></div>`;
-    }
-
     const head = (h, p, a = '') => `<div class="ph"><div><h1>${h}</h1><p>${p}</p></div>${a}</div>`;
     const stat = (l, v, d, hl) => `<div class="card stat ${hl ? 'hl' : ''}"><div class="l">${l}</div><div class="v">${v}</div><span class="${d[0] == '-' ? 'dn' : 'up'}">${d}</span></div>`;
 
     const V = {};
 
     V.overview = () => {
+      const upcomingEvents = D.events.filter(event => new Date(event.d) >= new Date()).slice(0, 3);
       return (
         `<div class="hero">${[8, 22, 38, 55, 70, 86].map((l, i) => `<i style="left:${l}%;animation-delay:${i * 1.4}s"></i>`).join('')}<h1>Your journey doesn’t end at graduation.</h1><p>The people, progress and opportunities shaping your alumni network, at a glance.</p><div><a class="btn sh" href="#verification" style="text-decoration:none;display:inline-block">Review verifications</a></div></div>` +
-        `<div class="grid stats">${stat('Total alumni', '50,214', '+8.2% vs last year', 1) + stat('Current students', '8,940', '+3.4% vs last year') + stat('Registered users', '59,154', '+6.1% vs last year') + stat('Pending verifications', pend() + 18, 'Needs attention')}</div>
-<div class="grid two" style="margin-bottom:16px"><div class="card"><h3>Platform activity</h3><div class="sub">Active members and new sign-ups in thousands. Hover over the chart for exact numbers.</div>${line([32, 38, 35, 46, 52, 61], [12, 18, 15, 22, 27, 31])}</div>
-<div class="card"><h3>Recent activity</h3><div class="sub">Live from across the platform</div><div class="feed">${[['Nadia Khan', 'requested alumni verification', '12 min ago'], ['Marcus Bell', 'registered for Homecoming Gala', '1 hr ago'], ['Admin', 'published “Winter convocation details”', '3 hrs ago'], ['Lena Fischer', 'updated her profile', '5 hrs ago'], ['Jason Rivera', 'joined as a student', 'Yesterday']].map(a => `<div><span class="av">${ini(a[0])}</span><span><b>${a[0]}</b> ${a[1]}<br><small>${a[2]}</small></span></div>`).join('')}</div></div></div>
-<div class="card"><h3>Upcoming events</h3><div class="sub">Registrations so far</div><div class="grid eq">${D.events.slice(0, 3).map(e => `<div><b>${e.t}</b><br><small style="color:var(--muted)">${e.d} · ${e.v}</small><div class="bar"><i style="width:${(e.reg / e.cap) * 100}%"></i></div><small style="color:var(--muted)">${e.reg} of ${e.cap}</small></div>`).join('')}</div></div>`
+        `<div class="grid stats">${stat('Total alumni', D.stats.alumni || 0, 'Current database total', 1) + stat('Current students', D.stats.students || 0, 'Current database total') + stat('Registered accounts', D.people.length, 'All roles') + stat('Pending verifications', pend(), 'Needs attention')}</div>
+<div class="grid two" style="margin-bottom:16px"><div class="card"><h3>Current platform activity</h3><div class="sub">Counts available from the current database</div><div class="row"><span>Active jobs</span><b>${D.stats.active_jobs || 0}</b></div><div class="row"><span>Upcoming published events</span><b>${D.stats.published_events || 0}</b></div><div class="row"><span>Applications awaiting review</span><b>${D.stats.pending_applications || 0}</b></div><div class="row"><span>Mentorship requests awaiting reply</span><b>${D.stats.pending_mentorship_requests || 0}</b></div></div>
+<div class="card"><h3>Recent activity</h3><div class="sub">Latest recorded platform actions</div><div class="feed">${D.note.map(a => `<div><span class="av">${ini(a[0])}</span><span><b>${a[0]}</b> ${a[1]}<br><small>${a[2]}</small></span></div>`).join('') || '<div class="empty">No activity recorded yet.</div>'}</div></div></div>
+<div class="card"><h3>Upcoming events</h3><div class="sub">Registrations so far</div><div class="grid eq">${upcomingEvents.map(e => `<div><b>${e.t}</b><br><small style="color:var(--muted)">${e.d} · ${e.v}</small><div class="bar"><i style="width:${Math.min(100, (e.reg / e.cap) * 100)}%"></i></div><small style="color:var(--muted)">${e.reg} of ${e.cap}</small></div>`).join('') || '<div class="empty">No upcoming events.</div>'}</div></div>`
       );
     };
 
@@ -235,7 +204,7 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
           ? r
               .map(
                 p =>
-                  `<tr><td><div class="who"><span class="av">${ini(p.name)}</span><div>${p.name}<small>${p.email}</small></div></div></td>${type ? '' : `<td>${p.type}</td>`}<td>${p.dept}</td><td>${p.batch}</td><td>${tag(p.status)}</td><td><button class="btn g s" onclick="editP(${p.id})">Edit</button> <button class="btn g s" onclick="susp(${p.id})">${p.status == 'Suspended' ? 'Restore' : 'Suspend'}</button></td></tr>`
+                  `<tr><td><div class="who"><span class="av">${ini(p.name)}</span><div>${p.name}<small>${p.email}</small></div></div></td>${type ? '' : `<td>${p.type}</td>`}<td>${p.dept}</td><td>${p.batch}</td><td>${tag(p.status)}</td><td><button class="btn g s" onclick="editP('${p.id}')">Edit</button> <button class="btn g s" onclick="susp('${p.id}')">${p.accountStatus === 'suspended' ? 'Restore' : 'Suspend'}</button></td></tr>`
               )
               .join('')
           : `<tr><td colspan="6" class="empty">No matches. Try clearing a filter.</td></tr>`;
@@ -258,7 +227,8 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
 
       setTimeout(draw, 10);
       return (
-        head(T[0], T[1], `<button class="btn" onclick="addP('${type || 'Alumni'}')">Add ${type ? type.toLowerCase() : 'user'}</button>`) +
+        head(T[0], T[1], '') +
+        `<div class="note">New accounts are created through student/alumni registration. Public registration cannot create Admins, and privileged role changes remain owner-restricted.</div>` +
         `<div class="card"><div class="tools"><input placeholder="Search by name or email" oninput="V._f('q',this.value)" aria-label="Search">
 <select onchange="V._f('s',this.value)" aria-label="Status"><option value="">All statuses</option>${sts.map(s => `<option>${s}</option>`).join('')}</select><select onchange="V._f('d',this.value)" aria-label="Department"><option value="">All departments</option>${D.depts.map(s => `<option>${s}</option>`).join('')}</select><select onchange="V._f('b',this.value==''?'':+this.value)" aria-label="Batch"><option value="">All batches</option>${bs.map(s => `<option>${s}</option>`).join('')}</select><span id="cnt" style="align-self:center;color:var(--muted)"></span></div>
 <div class="tw"><table><thead><tr><th>Name</th>${type ? '' : '<th>Role</th>'}<th>Department</th><th>${type == 'Student' ? 'Expected grad.' : 'Batch'}</th><th>Status</th><th>Actions</th></tr></thead><tbody id="tb"></tbody></table></div></div>`
@@ -270,118 +240,228 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
     V.students = () => people('Student');
 
     const pform = p =>
-      `<div class="f"><label>Full name<input id="fn" value="${p.name || ''}"></label><div class="c2"><label>Department<select id="fd">${D.depts.map(d => `<option ${d == p.dept ? 'selected' : ''}>${d}</option>`).join('')}</select></label><label>Batch year<input id="fb" type="number" value="${p.batch || 2024}"></label></div><label>Status<select id="fs">${['Verified', 'Active', 'Pending', 'Rejected', 'Suspended'].map(d => `<option ${d == p.status ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>`;
+      `<div class="f"><label>Full name<input id="fn" value="${p.name || ''}"></label>${p.type === 'Student' ? `<label>Department<select id="fd">${D.departments.map(d => `<option value="${d.id}" ${d.id === p.departmentId ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label><label>Expected graduation<input id="fb" type="number" min="1950" max="2100" value="${p.batch || ''}"></label>` : `<div class="sub">Department and graduation batch are not editable through the current alumni profile permissions.</div>`}</div>`;
 
     const editP = id => {
       const p = D.people.find(x => x.id === id);
       if (!p) return;
-      modal('Edit ' + p.name, pform(p), () => {
+      modal('Edit ' + p.name, pform(p), async () => {
         const fn = $('#fn');
         if (!fn || !fn.value.trim()) {
           toast('Enter a name');
           return false;
         }
-        Object.assign(p, {
-          name: fn.value.trim(),
-          dept: $('#fd').value,
-          batch: +$('#fb').value,
-          status: $('#fs').value,
+        const batch = Number($('#fb')?.value);
+        if (p.type === 'Student' && (!Number.isInteger(batch) || batch < 1950 || batch > 2100)) {
+          toast('Enter a valid graduation year.');
+          return false;
+        }
+        return commit('User profile updated.', async () => {
+          const { error: profileError } = await supabase.from('profiles')
+            .update({ full_name: fn.value.trim() })
+            .eq('id', p.id);
+          if (profileError) throw profileError;
+          if (p.type === 'Student') {
+            const { error } = await supabase.from('student_profiles')
+              .update({ department_id: $('#fd').value, expected_graduation_year: batch })
+              .eq('profile_id', p.id);
+            if (error) throw error;
+          }
         });
-        toast('Changes saved');
-        if (V._d) V._d();
       });
     };
 
     const susp = id => {
       const p = D.people.find(x => x.id === id);
       if (!p) return;
-      p.status = p.status == 'Suspended' ? (p.type == 'Student' ? 'Active' : 'Verified') : 'Suspended';
-      toast(p.name + (p.status == 'Suspended' ? ' suspended' : ' restored'));
-      if (V._d) V._d();
-      badges();
+      const status = p.accountStatus === 'suspended' ? 'active' : 'suspended';
+      return commit(status === 'suspended' ? 'Account suspended.' : 'Account restored.', async () => {
+        const { error } = await supabase.rpc('admin_set_user_status', {
+          p_user_id: p.id,
+          p_status: status,
+          p_reason: 'Updated by an administrator.',
+        });
+        if (error) throw error;
+      });
     };
 
-    const addP = t =>
-      modal('Add ' + t.toLowerCase(), pform({ status: t == 'Student' ? 'Active' : 'Pending' }), () => {
-        const fn = $('#fn');
-        const n = fn ? fn.value.trim() : '';
-        if (!n) {
-          toast('Enter a name');
-          return false;
-        }
-        const newId = D.people.reduce((max, x) => Math.max(max, x.id), 0) + 1;
-        D.people.unshift({
-          id: newId,
-          name: n,
-          type: t,
-          dept: $('#fd').value,
-          batch: +$('#fb').value,
-          status: $('#fs').value,
-          email: n.toLowerCase().replace(/\s+/g, '.') + '@mail.com',
-        });
-        toast(n + ' added');
-        if (V._d) V._d();
-        badges();
-      });
-
     V.verification = () => {
-      const q = D.people.filter(p => p.type == 'Alumni' && p.status == 'Pending');
       return (
         head('Verification requests', 'Confirm that each alumnus graduated before granting full access.') +
-        `<div class="card">${q.length ? q.map(p => `<div class="vr"><span class="av">${ini(p.name)}</span><div><b>${p.name}</b><br><small style="color:var(--muted)">${p.dept} · Class of ${p.batch} · Submitted degree certificate</small></div><div class="acts"><button class="btn ok s" onclick="vr(${p.id},'Verified')">Approve</button><button class="btn no s" onclick="vr(${p.id},'Rejected')">Reject</button></div></div>`).join('') : '<div class="empty">All caught up. No requests are waiting.</div>'}</div>`
+        `<div class="card"><h3>Alumni verification requests</h3>${D.verification.length ? D.verification.map(request => `<div class="vr"><span class="av">${ini(request.name)}</span><div><b>${request.name}</b><br><small style="color:var(--muted)">${request.dept} · Class of ${request.batch} · ${request.degree}</small></div><div class="acts"><button class="btn g s" type="button" data-verification-document="${escapeHtml(request.documentPath)}">View document</button><button class="btn ok s" onclick="vr('${request.id}','approve')">Approve</button><button class="btn no s" onclick="vr('${request.id}','reject')">Reject</button></div></div>`).join('') : '<div class="empty">No requests are waiting.</div>'}</div><div class="card" style="margin-top:16px"><h3>Career record verification</h3>${D.recordVerifications.length ? D.recordVerifications.map(record => `<div class="vr"><span class="av">${ini(record.name)}</span><div><b>${record.name}</b><br><small style="color:var(--muted)">${record.kind} · ${record.detail}</small></div><div class="acts"><button class="btn ok s" onclick="vrRecord('${record.id}','${record.kind}','verify')">Verify</button><button class="btn no s" onclick="vrRecord('${record.id}','${record.kind}','reject')">Reject</button></div></div>`).join('') : '<div class="empty">No career records are waiting.</div>'}</div>`
       );
     };
 
-    const vr = (id, s) => {
-      const p = D.people.find(x => x.id === id);
-      if (!p) return;
-      p.status = s;
-      toast(p.name + (s == 'Verified' ? ' approved' : ' rejected'));
-      badges();
-      customRoute('verification', 1);
+    const openVerificationDocument = async path => {
+      try {
+        const { data, error } = await supabase.storage.from('verification_documents').createSignedUrl(path, 60);
+        if (error) throw error;
+        const link = document.createElement('a');
+        link.href = data.signedUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.click();
+      } catch (error) {
+        toast(error.message || 'Unable to open the verification document.');
+      }
     };
+
+    const vr = (id, action) => modal(
+      action === 'approve' ? 'Approve verification?' : 'Reject verification?',
+      `<label class="f">Admin notes<textarea id="vr-notes" rows="3" maxlength="1000"></textarea></label>`,
+      async () => commit('Verification decision saved.', async () => {
+        const { error } = await supabase.rpc('review_alumni_verification', {
+          p_request_id: id,
+          p_action: action,
+          p_notes: $('#vr-notes')?.value.trim() || null,
+        });
+        if (error) throw error;
+      }),
+      action === 'approve' ? 'Approve' : 'Reject'
+    );
+
+    const vrRecord = (id, kind, action) => commit('Career record decision saved.', async () => {
+      const { error } = await supabase.rpc('review_alumni_record', {
+        p_kind: kind,
+        p_record_id: id,
+        p_action: action,
+        p_notes: null,
+      });
+      if (error) throw error;
+    });
+
+    V.departments = () =>
+      head('Departments', 'Maintain department names and codes used by profiles.', `<button class="btn" onclick="departmentForm()">Add department</button>`) +
+      `<div class="card"><div class="tw"><table><thead><tr><th>Name</th><th>Code</th><th>Description</th><th>Actions</th></tr></thead><tbody>${D.departments.map(department => `<tr><td>${department.name}</td><td>${department.code}</td><td>${department.description || ''}</td><td><button class="btn g s" onclick="departmentForm('${department.id}')">Edit</button> <button class="btn no s" onclick="deleteDepartment('${department.id}')">Delete</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No departments.</td></tr>'}</tbody></table></div></div>`;
+
+    const departmentForm = id => {
+      const department = D.departments.find(item => item.id === id) || { name: '', code: '', description: '' };
+      modal(id ? 'Edit department' : 'Add department',
+        `<div class="f"><label>Name<input id="department-name" maxlength="120" value="${department.name}" required></label><label>Code<input id="department-code" maxlength="10" value="${department.code}" required></label><label>Description<textarea id="department-description" rows="3">${department.description || ''}</textarea></label></div>`,
+        async () => {
+          const name = $('#department-name')?.value.trim();
+          const code = $('#department-code')?.value.trim().toUpperCase();
+          if (!name || !code) return toast('Enter a department name and code.'), false;
+          return commit(id ? 'Department updated.' : 'Department added.', async () => {
+            const values = { name, code, description: $('#department-description')?.value.trim() || null };
+            const result = id
+              ? await supabase.from('departments').update(values).eq('id', id)
+              : await supabase.from('departments').insert(values);
+            if (result.error) throw result.error;
+          });
+        });
+    };
+
+    const deleteDepartment = id => commit('Department deleted.', async () => {
+      const { error } = await supabase.from('departments').delete().eq('id', id);
+      if (error) throw error;
+    });
+
+    V.batches = () =>
+      head('Graduation batches', 'Maintain valid alumni graduation years.', `<button class="btn" onclick="batchForm()">Add batch</button>`) +
+      `<div class="card"><div class="tw"><table><thead><tr><th>Graduation year</th><th>Batch name</th><th>Actions</th></tr></thead><tbody>${D.batches.map(batch => `<tr><td>${batch.year}</td><td>${batch.name}</td><td><button class="btn g s" onclick="batchForm('${batch.id}')">Edit</button> <button class="btn no s" onclick="deleteBatch('${batch.id}')">Delete</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">No graduation batches.</td></tr>'}</tbody></table></div></div>`;
+
+    const batchForm = id => {
+      const batch = D.batches.find(item => item.id === id) || { year: '', name: '' };
+      modal(id ? 'Edit batch' : 'Add batch',
+        `<div class="f"><label>Graduation year<input id="batch-year" type="number" min="1950" max="2100" value="${batch.year}" required></label><label>Batch name<input id="batch-name" maxlength="80" value="${batch.name}" required></label></div>`,
+        async () => {
+          const year = Number($('#batch-year')?.value);
+          const name = $('#batch-name')?.value.trim();
+          if (!Number.isInteger(year) || year < 1950 || year > 2100 || !name) return toast('Enter a valid graduation year and batch name.'), false;
+          return commit(id ? 'Batch updated.' : 'Batch added.', async () => {
+            const values = { graduation_year: year, batch_name: name };
+            const result = id
+              ? await supabase.from('batches').update(values).eq('id', id)
+              : await supabase.from('batches').insert(values);
+            if (result.error) throw result.error;
+          });
+        });
+    };
+
+    const deleteBatch = id => commit('Batch deleted.', async () => {
+      const { error } = await supabase.from('batches').delete().eq('id', id);
+      if (error) throw error;
+    });
 
     V.events = () =>
       head('Events', 'Create and manage university and alumni events.', `<button class="btn" onclick="evForm()">Create event</button>`) +
       `<div class="grid eq">${D.events.map((e, i) => {
-        const d = new Date(e.d + 'T00:00');
-        return `<div class="card ev"><div class="date"><b>${d.getDate()}</b><span>${d.toLocaleString('en', { month: 'short' })}</span></div><div style="flex:1"><h3>${e.t}</h3><div class="sub" style="margin:0">${e.v} · ${e.type}</div><div class="bar"><i style="width:${Math.min(100, (e.reg / e.cap) * 100)}%"></i></div><small style="color:var(--muted)">${e.reg} of ${e.cap} registered</small><div class="acts" style="margin-top:12px"><button class="btn g s" onclick="evForm(${i})">Edit</button><button class="btn no s" onclick="delEvent(${i})">Delete</button></div></div></div>`;
-      }).join('')}</div>`;
+        const d = new Date(e.d);
+        return `<div class="card ev"><div class="date"><b>${d.getDate()}</b><span>${d.toLocaleString('en', { month: 'short' })}</span></div><div style="flex:1"><h3>${e.t}</h3><div class="sub" style="margin:0">${e.v} · ${e.type} · ${e.visibility} · ${e.published ? 'Published' : 'Draft'}</div><div class="bar"><i style="width:${Math.min(100, (e.reg / e.cap) * 100)}%"></i></div><small style="color:var(--muted)">${e.reg} of ${e.cap} registered</small><div class="acts" style="margin-top:12px"><button class="btn g s" onclick="evForm(${i})">Edit</button>${e.published ? `<button class="btn no s" onclick="delEvent(${i})">Unpublish</button>` : ''}</div></div></div>`;
+      }).join('') || '<div class="empty">No events.</div>'}</div><div class="card" style="margin-top:16px"><h3>Event registrations</h3><div class="sub">Recent registrations (up to 1,000)</div><div class="tw"><table><thead><tr><th>Attendee</th><th>Event</th><th>Ticket</th><th>Status</th><th>Update status</th></tr></thead><tbody>${D.registrations.map(registration => `<tr><td>${registration.name}</td><td>${D.events.find(event => event.id === registration.eventId)?.t || 'Event'}</td><td>${registration.ticket}</td><td>${tag(registration.status)}</td><td><select aria-label="Update registration status" onchange="setRegistrationStatus('${registration.id}',this.value)"><option value="" selected disabled>Choose</option>${['registered', 'attended', 'cancelled'].map(status => `<option value="${status}">${status}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No registrations found.</td></tr>'}</tbody></table></div></div>`;
+
+    const setRegistrationStatus = (id, status) => commit('Registration status updated.', async () => {
+      const { error } = await supabase.from('event_registrations')
+        .update({ attendance_status: status })
+        .eq('id', id);
+      if (error) throw error;
+    });
 
     const evForm = i => {
-      const e = D.events[i] || { t: '', d: '2026-12-20', v: '', cap: 100, reg: 0, type: 'Alumni' };
+      const e = D.events[i] || { t: '', d: '', v: '', cap: 100, reg: 0, type: 'Alumni Meetup', visibility: 'members', published: true };
       modal(
         i == null ? 'Create event' : 'Edit event',
-        `<div class="f"><label>Title<input id="et" value="${e.t}"></label><div class="c2"><label>Date<input id="ed" type="date" value="${e.d}"></label><label>Capacity<input id="ec" type="number" value="${e.cap}"></label></div><div class="c2"><label>Venue<input id="ev" value="${e.v}"></label><label>Audience<select id="ey"><option ${e.type == 'Alumni' ? 'selected' : ''}>Alumni</option><option ${e.type == 'University' ? 'selected' : ''}>University</option></select></label></div></div>`,
-        () => {
+        `<div class="f"><label>Title<input id="et" value="${e.t}" required></label><div class="c2"><label>Date and time<input id="ed" type="datetime-local" value="${e.d ? new Date(e.d).toISOString().slice(0, 16) : ''}" required></label><label>Capacity<input id="ec" type="number" min="${e.reg || 1}" value="${e.cap}" required></label></div><div class="c2"><label>Venue<input id="ev" value="${e.v}"></label><label>Type<select id="ey">${['Alumni Meetup', 'Webinar', 'Workshop', 'Career Fair'].map(type => `<option ${e.type === type ? 'selected' : ''}>${type}</option>`).join('')}</select></label></div><div class="c2"><label>Visibility<select id="visibility"><option value="members" ${e.visibility === 'members' ? 'selected' : ''}>Members</option><option value="public" ${e.visibility === 'public' ? 'selected' : ''}>Public</option></select></label><label><input id="published" type="checkbox" ${e.published ? 'checked' : ''}> Publish event</label></div><label>Event banner (JPG, PNG or WebP; max 5 MB)<input id="event-banner" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">${e.bannerPath ? '<small>Banner already uploaded. Choose a file to replace it.</small>' : ''}</label><label>Description<textarea id="description" rows="3">${e.description || ''}</textarea></label></div>`,
+        async () => {
           const et = $('#et');
-          if (!et || !et.value.trim()) {
-            toast('Add an event title');
+          const date = $('#ed')?.value;
+          const capacity = Number($('#ec')?.value);
+          const bannerFile = $('#event-banner')?.files?.[0] || null;
+          if (!et || !et.value.trim() || !date || !Number.isInteger(capacity) || capacity < Math.max(1, e.reg || 0)) {
+            toast('Enter a title, date and capacity that covers current registrations.');
             return false;
           }
-          const n = {
-            id: e.id || Date.now(),
-            t: et.value.trim(),
-            d: $('#ed').value,
-            v: $('#ev').value,
-            cap: +$('#ec').value || 1,
-            reg: e.reg || 0,
-            type: $('#ey').value,
-          };
-          if (i == null) D.events.push(n);
-          else D.events[i] = n;
-          D.events.sort((a, b) => (a.d < b.d ? -1 : 1));
-          toast(i == null ? 'Event created' : 'Event saved');
-          customRoute('events', 1);
+          const bannerExtension = bannerFile?.name.split('.').pop()?.toLowerCase();
+          if (bannerFile && (
+            !['jpg', 'jpeg', 'png', 'webp'].includes(bannerExtension)
+            || !['image/jpeg', 'image/png', 'image/webp'].includes(bannerFile.type)
+            || bannerFile.size > 5 * 1024 * 1024
+          )) {
+            toast('Choose a JPG, PNG or WebP banner no larger than 5 MB.');
+            return false;
+          }
+          return commit(i == null ? 'Event created.' : 'Event updated.', async () => {
+            const values = {
+              title: et.value.trim(),
+              event_date: new Date(date).toISOString(),
+              venue: $('#ev').value.trim() || null,
+              capacity,
+              event_type: $('#ey').value,
+              visibility: $('#visibility').value,
+              is_published: $('#published').checked,
+              description: $('#description').value.trim() || null,
+            };
+            let eventId = e.id;
+            const result = i == null
+              ? await supabase.from('events').insert({ ...values, created_by: D.me.id }).select('id').single()
+              : await supabase.from('events').update(values).eq('id', e.id);
+            if (result.error) throw result.error;
+            if (i == null) eventId = result.data.id;
+            if (bannerFile) {
+              const path = `${eventId}/banner.${bannerExtension}`;
+              const { error: uploadError } = await supabase.storage
+                .from('event_banners')
+                .upload(path, bannerFile, { contentType: bannerFile.type, upsert: true });
+              if (uploadError) throw uploadError;
+              const { error: bannerError } = await supabase.from('events')
+                .update({ banner_path: path })
+                .eq('id', eventId);
+              if (bannerError) throw bannerError;
+            }
+          });
         },
         i == null ? 'Create event' : 'Save changes'
       );
     };
 
     const delEvent = i => {
-      D.events.splice(i, 1);
-      toast('Event deleted');
-      customRoute('events', 1);
+      const event = D.events[i];
+      if (!event) return;
+      return commit('Event unpublished.', async () => {
+        const { error } = await supabase.from('events').update({ is_published: false }).eq('id', event.id);
+        if (error) throw error;
+      });
     };
 
     V.content = () =>
@@ -389,115 +469,111 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
       `<div class="card"><div class="tw"><table><thead><tr><th>Title</th><th>Type</th><th>Author</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>${D.posts.map((p, i) => `<tr><td><b>${p.t}</b></td><td>${p.k}</td><td>${p.a}</td><td>${p.d}</td><td>${tag(p.s)}</td><td><button class="btn g s" onclick="togglePostStatus(${i})">${p.s == 'Draft' ? 'Publish' : 'Unpublish'}</button> <button class="btn no s" onclick="delPost(${i})">Delete</button></td></tr>`).join('')}</tbody></table></div></div>`;
 
     const togglePostStatus = i => {
-      if (!D.posts[i]) return;
-      D.posts[i].s = D.posts[i].s == 'Draft' ? 'Published' : 'Draft';
-      toast(D.posts[i].s == 'Published' ? 'Published' : 'Moved to drafts');
-      customRoute('content', 1);
+      const post = D.posts[i];
+      if (!post) return;
+      return commit(post.s === 'Published' ? 'Content unpublished.' : 'Content published.', async () => {
+        const result = post.source === 'announcement'
+          ? await supabase.from('announcements').update({ is_active: post.s !== 'Published' }).eq('id', post.id)
+          : await supabase.from('success_stories').update({ status: post.s === 'Published' ? 'draft' : 'published' }).eq('id', post.id);
+        if (result.error) throw result.error;
+      });
     };
 
     const delPost = i => {
-      D.posts.splice(i, 1);
-      toast('Deleted');
-      customRoute('content', 1);
+      const post = D.posts[i];
+      if (!post) return;
+      return commit('Content deleted.', async () => {
+        const result = post.source === 'announcement'
+          ? await supabase.from('announcements').delete().eq('id', post.id)
+          : await supabase.from('success_stories').delete().eq('id', post.id);
+        if (result.error) throw result.error;
+      });
     };
 
     const poForm = () =>
       modal(
         'New post',
-        `<div class="f"><label>Title<input id="pt"></label><label>Type<select id="pk"><option>Announcement</option><option>Post</option></select></label><label>Body<textarea id="pb" rows="4"></textarea></label></div>`,
-        () => {
+        `<div class="f"><label>Title<input id="pt" required></label><label>Audience<select id="audience"><option value="all">Everyone</option><option value="student">Students</option><option value="alumni">Alumni</option></select></label><label>Priority<select id="priority"><option value="normal">Normal</option><option value="important">Important</option><option value="urgent">Urgent</option></select></label><label>Body<textarea id="pb" rows="4" required></textarea></label></div>`,
+        async () => {
           const pt = $('#pt');
-          if (!pt || !pt.value.trim()) {
-            toast('Add a title');
+          const body = $('#pb')?.value.trim();
+          if (!pt || !pt.value.trim() || !body) {
+            toast('Enter a title and announcement body.');
             return false;
           }
-          D.posts.unshift({
-            id: Date.now(),
-            t: pt.value.trim(),
-            k: $('#pk').value,
-            s: 'Draft',
-            a: 'Admin',
-            d: 'Today',
+          return commit('Announcement saved as a draft.', async () => {
+            const { error } = await supabase.from('announcements').insert({
+              published_by: D.me.id,
+              title: pt.value.trim(),
+              content: body,
+              priority: $('#priority').value,
+              target_audience: $('#audience').value,
+              is_active: false,
+            });
+            if (error) throw error;
           });
-          toast('Saved as draft');
-          customRoute('content', 1);
         },
         'Save draft'
       );
 
     V.analytics = () => {
+      const donations = D.donations || {};
+      const currencies = Object.entries(donations.by_currency || {})
+        .map(([currency, total]) => `${currency}: ${Number(total).toLocaleString('en')}`)
+        .join(' · ');
       return (
         head(
           'Analytics & reports',
-          'Growth, engagement and activity across the platform.',
-          `<div style="display:flex;gap:10px;flex-wrap:wrap"><div class="seg" id="seg">${['6M', '3M', '30D'].map((x, i) => `<button class="${i ? '' : 'on'}" onclick="seg(this)">${x}</button>`).join('')}</div><button class="btn g" onclick="exp()">Export CSV</button></div>`
+          'Current aggregates available from the database.',
+          `<button class="btn g" onclick="exp()">Export user CSV</button>`
         ) +
-        `<div class="grid stats">${stat('Weekly active', '21,480', '+9.4%', 1) + stat('Avg. session', '6m 42s', '+0.8%') + stat('Mentorship matches', '74%', '+6% this semester') + stat('Event attendance', '81%', '-2.1%')}</div>
-<div class="grid two" style="margin-bottom:16px"><div class="card"><h3>User growth</h3><div class="sub"><span style="color:var(--gold)">●</span> Alumni <span style="color:var(--crimson);margin-left:10px">●</span> Students</div><div id="gc">${line([32, 38, 35, 46, 52, 61], [12, 18, 15, 22, 27, 31])}</div></div><div class="card"><h3>Alumni by department</h3><div class="sub">Share of verified profiles</div>${donut([28, 22, 17, 13, 11, 9], D.depts)}</div></div>
-<div class="card"><h3>Engagement by month</h3><div class="sub">Posts, messages and event interactions (thousands)</div>${bars([42, 51, 47, 63, 58, 74], ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'])}</div>`
+        `<div class="grid stats">${stat('Alumni', D.stats.alumni || 0, 'Current database total', 1) + stat('Verified alumni', D.stats.verified_alumni || 0, 'Current database total') + stat('Students', D.stats.students || 0, 'Current database total') + stat('Published events', D.stats.published_events || 0, 'Upcoming')}</div>
+<div class="grid two"><div class="card"><h3>Work awaiting review</h3><div class="row"><span>Alumni verification requests</span><b>${D.stats.pending_verification_requests || 0}</b></div><div class="row"><span>Job applications</span><b>${D.stats.pending_applications || 0}</b></div><div class="row"><span>Mentorship requests</span><b>${D.stats.pending_mentorship_requests || 0}</b></div><div class="row"><span>Success stories</span><b>${D.stats.pending_stories || 0}</b></div></div><div class="card"><h3>Simulated donation records (${donations.year || new Date().getFullYear()})</h3><div class="row"><span>Record count</span><b>${donations.donation_count || 0}</b></div><div class="row"><span>Recorded amount by currency</span><b>${currencies || 'No records'}</b></div><small class="mu">These are simulated records, not processed payments.</small></div></div><div class="card" style="margin-top:16px"><h3>Donation review</h3><div class="sub">Acknowledge or decline simulated submissions. No payment processing is involved.</div><div class="tw"><table><thead><tr><th>Reference</th><th>Donor</th><th>Purpose</th><th>Amount</th><th>Date</th><th>Status / notes</th><th>Review</th></tr></thead><tbody>${D.donationRecords.map(d => `<tr><td>${d.reference}</td><td>${d.donor}</td><td>${d.purpose}</td><td>${d.currency} ${d.amount.toLocaleString('en')}</td><td>${d.date}</td><td>${tag(d.status)}${d.notes ? `<small>${d.notes}</small>` : ''}</td><td>${d.status === 'recorded' ? 'Legacy record' : `<input id="dn-${d.id}" maxlength="1000" placeholder="Admin note"><select id="ds-${d.id}" aria-label="Donation review status"><option value="acknowledged" ${d.status === 'acknowledged' ? 'selected' : ''}>Acknowledge</option><option value="declined" ${d.status === 'declined' ? 'selected' : ''}>Decline</option></select><button class="btn g s" onclick="reviewDonation('${d.id}')">Save</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No donation records.</td></tr>'}</tbody></table></div></div>`
       );
     };
 
-    const seg = b => {
-      b.parentNode.querySelectorAll('button').forEach(x => x.classList.remove('on'));
-      b.classList.add('on');
-      const m = {
-        '6M': [
-          [32, 38, 35, 46, 52, 61],
-          [12, 18, 15, 22, 27, 31],
-        ],
-        '3M': [
-          [46, 52, 61, 66, 70, 74],
-          [22, 27, 31, 34, 36, 40],
-        ],
-        '30D': [
-          [52, 54, 57, 58, 60, 61],
-          [27, 28, 29, 30, 30, 31],
-        ],
-      }[b.textContent];
-      const gc = $('#gc');
-      if (gc && m) gc.innerHTML = line(...m);
+    const reviewDonation = id => {
+      const status = $(`#ds-${id}`)?.value;
+      const notes = $(`#dn-${id}`)?.value.trim() || null;
+      if (!['acknowledged', 'declined'].includes(status)) return toast('Choose a valid donation status.');
+      return commit('Donation status updated.', async () => {
+        const { error } = await supabase.rpc('admin_review_donation', {
+          p_donation_id: id,
+          p_status: status,
+          p_admin_notes: notes,
+        });
+        if (error) throw error;
+      });
     };
 
     const exp = () => {
-      const c =
-        'Name,Role,Department,Batch,Status\n' +
-        D.people.map(p => [p.name, p.type, p.dept, p.batch, p.status].join(',')).join('\n');
+      const csvCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+      const c = [
+        ['Name', 'Email', 'Role', 'Department', 'Batch', 'Status'].map(csvCell).join(','),
+        ...D.people.map(p => [p.name, p.email, p.type, p.dept, p.batch, p.status].map(csvCell).join(',')),
+      ].join('\r\n');
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([c], { type: 'text/csv' }));
+      const url = URL.createObjectURL(new Blob([c], { type: 'text/csv;charset=utf-8' }));
+      a.href = url;
       a.download = 'alumnex-report.csv';
       a.click();
-      toast('Report exported');
+      URL.revokeObjectURL(url);
+      toast('User report exported.');
     };
 
     V.settings = () =>
-      head('Settings', 'Your admin profile and dashboard preferences.') +
-      `<div class="grid eq"><div class="card"><h3>Admin profile</h3><div class="sub">Shown across the dashboard</div><div class="f"><label>Name<input id="sn" value="${D.me?.n || 'Administrator'}"></label><label>Email<input id="se" value="admin@alumnex.edu"></label><label>Role<select id="sr"><option>Super admin</option><option>Moderator</option></select></label><div><button class="btn" onclick="saveAdminSettings()">Save changes</button></div></div></div>
-<div class="card"><h3>Preferences</h3><div class="sub">Notifications and display</div>${[
-        ['Email alerts', 'New verification requests'],
-        ['Weekly digest', 'Summary every Monday'],
-        ['Event reminders', 'One day before each event'],
-        ['Compact tables', 'Tighter row spacing'],
-      ]
-        .map(
-          (r, i) =>
-            `<div class="row"><div>${r[0]}<small>${r[1]}</small></div><label class="sw"><input type="checkbox" ${i < 3 ? 'checked' : ''} onchange="toast('${r[0]} '+(this.checked?'on':'off'))" aria-label="${r[0]}"><i></i></label></div>`
-        )
-        .join('')}</div></div>`;
+      head('Settings', 'Your administrator profile.') +
+      `<div class="card"><h3>Admin profile</h3><div class="sub">Account preferences are not stored in the current database schema.</div><div class="f"><label>Name<input id="sn" value="${D.me.n || ''}"></label><label>Email<input id="se" value="${D.me.email || ''}" readonly></label><label>Role<input value="Administrator" readonly></label><div><button class="btn" onclick="saveAdminSettings()">Save name</button></div></div></div><div class="card" style="margin-top:16px"><h3>Admin role management</h3><p class="sub">Privileged role changes are restricted to the project owner. Admin invitations and role promotion are not available through this dashboard.</p></div>`;
 
     const saveAdminSettings = () => {
       const sn = $('#sn');
-      if (sn && sn.value.trim()) {
-        D.me.n = sn.value.trim();
-        const pf = $('#pf');
-        if (pf) {
-          const av = pf.querySelector('.av');
-          if (av) av.textContent = ini(D.me.n);
-          const b = pf.querySelector('b');
-          if (b) b.textContent = D.me.n;
-        }
-      }
-      toast('Profile saved');
+      if (!sn || !sn.value.trim()) return toast('Enter your name.');
+      return commit('Admin profile updated.', async () => {
+        const { error } = await supabase.from('profiles')
+          .update({ full_name: sn.value.trim() })
+          .eq('id', D.me.id);
+        if (error) throw error;
+      });
     };
 
     function badges() {
@@ -615,6 +691,11 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
       }
     }
     root.addEventListener('click', handleLinkClick);
+    const handleVerificationClick = e => {
+      const button = e.target.closest('[data-verification-document]');
+      if (button) openVerificationDocument(button.dataset.verificationDocument);
+    };
+    root.addEventListener('click', handleVerificationClick);
 
     const closePop = () => {
       const pop = $('#pop');
@@ -633,8 +714,12 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
       modal(
         'Sign out of Alumnex?',
         '<p class="sub" style="margin:0">You’ll need to sign in again to open your dashboard.</p>',
-        () => {
-          logoutDemoUser();
+        async () => {
+          const { error } = await createSupabaseBrowserClient().auth.signOut();
+          if (error) {
+            toast(error.message);
+            return;
+          }
           router.replace('/login');
         },
         'Sign out'
@@ -722,14 +807,20 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
     window.customRoute = customRoute;
     window.editP = editP;
     window.susp = susp;
-    window.addP = addP;
     window.vr = vr;
+    window.vrRecord = vrRecord;
+    window.openVerificationDocument = openVerificationDocument;
+    window.departmentForm = departmentForm;
+    window.deleteDepartment = deleteDepartment;
+    window.batchForm = batchForm;
+    window.deleteBatch = deleteBatch;
     window.evForm = evForm;
     window.delEvent = delEvent;
+    window.setRegistrationStatus = setRegistrationStatus;
+    window.reviewDonation = reviewDonation;
     window.poForm = poForm;
     window.togglePostStatus = togglePostStatus;
     window.delPost = delPost;
-    window.seg = seg;
     window.exp = exp;
     window.badges = badges;
     window.closeSearch = closeSearch;
@@ -738,23 +829,23 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
     window.signOut = signOut;
     window.$ = s => root.querySelector(s);
 
-    try {
-      const sess = getDemoSession();
-      if (sess && sess.name) {
-        D.me.n = sess.name;
-        if (pf) {
-          const av = pf.querySelector('.av');
-          if (av) av.textContent = ini(sess.name);
-          const b = pf.querySelector('b');
-          if (b) b.textContent = sess.name;
-        }
-      }
-    } catch {}
-
     const hashTab = window.location.hash ? window.location.hash.slice(1) : null;
     const pathSeg = pathname.split('/')[2];
     const resolvedTab = hashTab && V[hashTab] ? hashTab : tabFromPath[initialTab] || tabFromPath[pathSeg] || 'overview';
-    customRoute(resolvedTab);
+    const page = $('#page');
+    const initializeDashboard = async () => {
+      if (!page) return;
+      page.innerHTML = '<div class="card" role="status">Loading your Alumnex dashboard…</div>';
+      try {
+        await reloadData();
+        if (active) customRoute(resolvedTab);
+      } catch (error) {
+        if (!active) return;
+        page.innerHTML = `<div class="card" role="alert"><h3>Unable to load your dashboard</h3><p>${String(error.message || 'Please try again.').replace(/[&<>"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]))}</p><button class="btn" onclick="retryDashboard()">Try again</button></div>`;
+      }
+    };
+    window.retryDashboard = initializeDashboard;
+    initializeDashboard();
 
     setTimeout(() => {
       const top = $('#top');
@@ -768,7 +859,10 @@ ${['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((l, i) => `<text x="${x(i)}" y=
     window.addEventListener('hashchange', onHashChange);
 
     return () => {
+      active = false;
+      delete window.retryDashboard;
       root.removeEventListener('click', handleLinkClick);
+      root.removeEventListener('click', handleVerificationClick);
       window.removeEventListener('hashchange', onHashChange);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('click', onDocClick);

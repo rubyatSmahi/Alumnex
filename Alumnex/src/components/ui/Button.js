@@ -1,8 +1,8 @@
 import { LinkTo } from './Button.styles';
-const GetStartedButton = ({ padding, href = '/register' }) => {
+const GetStartedButton = ({ padding, href = '/register', onClick }) => {
     return (<LinkTo style={{
             padding: padding,
-        }} href={href}>
+        }} href={href} onClick={onClick}>
       Get Started
     </LinkTo>);
 };

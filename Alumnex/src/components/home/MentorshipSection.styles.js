@@ -9,7 +9,7 @@ export const Wrapper = styled.section `
 `;
 export const Inner = styled.div `
   width: 90%;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto 8.25rem;
   display: flex;
   flex-direction: column;
@@ -80,18 +80,32 @@ export const BannerCtn = styled.div `
     margin-bottom: 3.5rem;
   }
 
+  @media (min-width: 769px) and (max-width: 900px) {
+    height: 27rem;
+  }
+
   @media (max-width: 768px) {
     height: 23rem;
   }
 `;
 export const Edges = styled.div `
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
 
   @media (max-width: 768px) {
     grid-template-columns: 1fr;
     gap: 2rem;
+  }
+
+  @media (min-width: 769px) and (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :last-child {
+      grid-column: 1 / -1;
+      max-width: 32rem;
+      margin: 0 auto;
+    }
   }
 `;
 export const Edge = styled.div `
@@ -125,7 +139,7 @@ export const BriefNote = styled.div `
     color: var(--white);
     font-size: clamp(3.5rem, 6.5vw, 8rem);
     font-weight: 400;
-    max-width: 1440px;
+    max-width: 1600px;
     line-height: 1.1;
   }
 

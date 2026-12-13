@@ -23,7 +23,7 @@ export const Span = styled(motion.span) `
   font-weight: 400;
 
   @media (max-width: 768px) {
-    color: var(--Background);
+    color: #fff;
     font-size: 1.5rem;
     font-weight: 500;
   }

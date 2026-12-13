@@ -12,7 +12,7 @@ export const Inner = styled.div `
   flex-direction: column;
   align-items: center;
   width: 90%;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto;
 `;
 export const Header = styled.header `
@@ -87,6 +87,16 @@ export const CardsContainer = styled.div `
     gap: 1rem;
     margin-bottom: 4rem;
   }
+
+  @media (min-width: 769px) and (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :last-child {
+      grid-column: 1 / -1;
+      width: calc((100% - 1.5rem) / 2);
+      justify-self: center;
+    }
+  }
 `;
 export const PhotoCard = styled.div `
   min-height: 18rem;
@@ -107,7 +117,8 @@ export const PhotoCard = styled.div `
     padding: 3rem 1.25rem 1.25rem;
     background: linear-gradient(transparent, rgba(8, 8, 8, 0.9));
     color: #fff;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
+    line-height: 1.35;
   }
 
   &:hover img {

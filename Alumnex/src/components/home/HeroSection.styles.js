@@ -10,7 +10,7 @@ export const Inner = styled.div `
   flex-direction: column;
   align-items: center;
   width: 90%;
-  max-width: 56rem;
+  max-width: 1600px;
   margin: 0 auto;
   text-align: center;
   background-position: top center;
@@ -21,10 +21,13 @@ export const HeroTextContainer = styled.div `
   flex-direction: column;
   gap: 1.5rem;
   padding-bottom: 2rem;
+  width: 100%;
 
   h1 {
     font-size: clamp(2.5rem, 6vw, 6rem);
     font-weight: 400;
+    line-height: 1.1;
+    text-wrap: balance;
   }
 
   p {

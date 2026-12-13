@@ -8,7 +8,7 @@ export const Inner = styled.div `
   display: flex;
   padding: 6.25rem 0;
   width: 90%;
-  max-width: 1440px;
+  max-width: 1600px;
   margin: 0 auto;
   flex-direction: column;
   justify-content: center;
@@ -40,29 +40,40 @@ export const Header = styled.header `
 `;
 export const TestimonialWrapper = styled.div `
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
 
   @media (max-width: 768px) {
     grid-template-columns: 1fr;
   }
+
+  @media (min-width: 769px) and (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :nth-child(n + 3) {
+      display: none;
+    }
+  }
 `;
 export const Testimonial = styled.div `
   display: flex;
-  max-width: 26rem;
-  padding: 1.5rem 2rem;
+  min-width: 0;
+  min-height: 15rem;
+  padding: 1.5rem 1.75rem;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1.5rem;
+  gap: 1.25rem;
   border-left: 2px solid rgba(255, 255, 255, 0.3);
 
   @media (max-width: 768px) {
+    min-height: 12rem;
+    padding: 1rem 0;
     border-left: none;
   }
 `;
 export const Testimony = styled.p `
   color: var(--white);
-  font-size: 1.5rem;
+  font-size: clamp(1.125rem, 1.6vw, 1.5rem);
   font-weight: 400;
   line-height: 2rem;
 
@@ -113,15 +124,21 @@ export const Name = styled.div `
 `;
 export const Avatar = styled.div `
   margin-left: auto;
+  flex: 0 0 3.5rem;
+  width: 3.5rem;
+  height: 3.5rem;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+  }
 
   @media (max-width: 768px) {
-    width: 2.5rem;
-    height: 2.5rem;
-
-    img {
-      width: 100%;
-      height: 100%;
-    }
+    flex-basis: 3rem;
+    width: 3rem;
+    height: 3rem;
   }
 `;
 export const PaginationButtonContainer = styled.div `
@@ -130,36 +147,51 @@ export const PaginationButtonContainer = styled.div `
   gap: 1rem;
   margin-left: auto;
   margin-top: 2.5rem;
-`;
-export const Previous = styled.div `
-  img {
-    object-fit: contain;
-    cursor: pointer;
-  }
 
   @media (max-width: 768px) {
-    width: 2.5rem;
-    height: 2.5rem;
-
-    img {
-      width: 100%;
-      height: 100%;
-    }
+    gap: 0.75rem;
+    margin-top: 1.5rem;
   }
 `;
-export const Next = styled.div `
-  img {
-    object-fit: contain;
-    cursor: pointer;
+export const Previous = styled.button `
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--white);
+    outline-offset: 3px;
   }
 
-  @media (max-width: 768px) {
-    width: 2.5rem;
-    height: 2.5rem;
+  img {
+    width: 1rem;
+    height: 1rem;
+    object-fit: contain;
+  }
+`;
+export const Next = styled.button `
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
 
-    img {
-      width: 100%;
-      height: 100%;
-    }
+  &:focus-visible {
+    outline: 2px solid var(--white);
+    outline-offset: 3px;
+  }
+
+  img {
+    width: 1rem;
+    height: 1rem;
+    object-fit: contain;
   }
 `;

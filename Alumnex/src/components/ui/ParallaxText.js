@@ -1,10 +1,13 @@
 'use client';
-import { useRef } from 'react';
-import { motion, useScroll, useSpring, useTransform, useMotionValue, useVelocity, useAnimationFrame, useInView, } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useScroll, useSpring, useTransform, useMotionValue, useVelocity, useAnimationFrame, useInView } from 'framer-motion';
 import { wrap } from '@motionone/utils';
+
 function ParallaxText({ children, baseVelocity = 100 }) {
     const baseX = useMotionValue(0);
     const containerRef = useRef(null);
+    const textRef = useRef(null);
+    const [period, setPeriod] = useState(0);
     const isInView = useInView(containerRef);
     const { scrollY } = useScroll();
     const scrollVelocity = useVelocity(scrollY);
@@ -15,20 +18,33 @@ function ParallaxText({ children, baseVelocity = 100 }) {
     const velocityFactor = useTransform(smoothVelocity, [0, 1000], [0, 5], {
         clamp: false,
     });
-    /**
-     * This is a magic wrapping for the length of the text - you
-     * have to replace for wrapping that works for you or dynamically
-     * calculate
-     */
-    const x = useTransform(baseX, (v) => `${wrap(-20, -45, v)}%`);
+    const x = useTransform(baseX, value => (
+        period ? `${-wrap(0, period, -value)}px` : '0px'
+    ));
     const directionFactor = useRef(1);
+
+    useEffect(() => {
+        const text = textRef.current;
+        if (!text) return undefined;
+
+        const measure = () => {
+            const style = window.getComputedStyle(text);
+            const margin = Number.parseFloat(style.marginRight) || 0;
+            setPeriod(text.getBoundingClientRect().width + margin);
+        };
+        measure();
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+        if (observer) observer.observe(text);
+        window.addEventListener('resize', measure);
+        return () => {
+            observer?.disconnect();
+            window.removeEventListener('resize', measure);
+        };
+    }, [children]);
+
     useAnimationFrame((t, delta) => {
-        if (!isInView) return;
-        let moveBy = directionFactor.current * baseVelocity * (delta / 1000);
-        /**
-         * This is what changes the direction of the scroll once we
-         * switch scrolling directions.
-         */
+        if (!isInView || !period) return;
+        let moveBy = directionFactor.current * baseVelocity * (delta / 1000) * (period * 4 / 100);
         if (velocityFactor.get() < 0) {
             directionFactor.current = -1;
         }
@@ -38,16 +54,10 @@ function ParallaxText({ children, baseVelocity = 100 }) {
         moveBy += directionFactor.current * moveBy * velocityFactor.get();
         baseX.set(baseX.get() + moveBy);
     });
-    /**
-     * The number of times to repeat the child text should be dynamically calculated
-     * based on the size of the text and viewport. Likewise, the x motion value is
-     * currently wrapped between -20 and -45% - this 25% is derived from the fact
-     * we have four children (100% / 4). This would also want deriving from the
-     * dynamically generated number of children.
-     */
+
     return (<div className="parallax" ref={containerRef}>
       <motion.div className="scroller" style={{ x }}>
-        <span>{children} </span>
+        <span ref={textRef}>{children} </span>
         <span>{children} </span>
         <span>{children} </span>
         <span>{children} </span>

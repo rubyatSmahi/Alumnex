@@ -32,9 +32,9 @@ export const FooterMiddle = styled.div `
   width: 100%;
   gap: 2rem;
 
-  @media (max-width: 768px) {
+  @media (max-width: 900px) {
     flex-direction: column;
-    gap: 3.5rem;
+    gap: 2.5rem;
   }
 `;
 export const FooterCallout = styled.div `
@@ -54,9 +54,10 @@ export const TextCtn = styled.div `
     font-weight: 400;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 900px) {
     p {
-      font-size: 1rem;
+      max-width: 36rem;
+      font-size: 1.125rem;
     }
   }
 `;
@@ -64,9 +65,9 @@ export const FooterNavigation = styled.div `
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
 
-  @media (max-width: 768px) {
+  @media (max-width: 900px) {
     grid-template-columns: 1fr 1fr;
-    gap: 3rem 3.75rem;
+    gap: 2.5rem 3rem;
   }
 `;
 export const GridColumn = styled.div `
@@ -77,7 +78,7 @@ export const GridColumn = styled.div `
   align-items: flex-start;
   gap: 1rem;
 
-  @media (max-width: 768px) {
+  @media (max-width: 900px) {
     min-width: auto;
   }
 `;
@@ -119,6 +120,12 @@ export const FooterBottom = styled.div `
   display: flex;
   align-items: center;
   justify-content: space-between;
+
+  @media (max-width: 900px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
 `;
 export const Translator = styled.div `
   display: flex;
@@ -135,7 +142,7 @@ export const Translator = styled.div `
     gap: 0.5rem;
 
     h3 {
-      font-size: 0.875rem;
+      font-size: 1rem;
     }
   }
 `;
