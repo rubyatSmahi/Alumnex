@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
-import { escapeHtml, loadStudentDashboard, normalizeId } from '@/lib/supabase/dashboard-data';
+import { escapeHtml, loadStudentDashboard, normalizeId, unescapeHtml, registerForEvent } from '@/lib/supabase/dashboard-data';
 import './student-dashboard.css';
 
 export default function StudentDashboard({ initialTab = 'dashboard' }) {
@@ -35,7 +35,7 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
     };
 
     const A = id => S.alumni.find(a => normalizeId(a.id) === normalizeId(id)) || { name: 'Alumnex member', role: 'Alumni', co: '' };
-    const J = id => S.jobs.find(j => normalizeId(j.id) === normalizeId(id)) || { t: 'Job', co: 'Company', loc: 'City' };
+    const J = id => [...S.jobs, ...(S.closedJobs || [])].find(j => normalizeId(j.id) === normalizeId(id)) || { t: 'Job', co: 'Company', loc: 'City' };
     const supabase = createSupabaseBrowserClient();
 
     async function reloadData() {
@@ -517,11 +517,7 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
             .eq('attendance_status', 'registered');
           if (error) throw error;
         } else {
-          const { error } = await supabase.from('event_registrations').insert({
-            event_id: e.id,
-            user_id: S.me.id,
-          });
-          if (error) throw error;
+          await registerForEvent(supabase, e.id, S.me.id);
         }
       });
     };
@@ -573,9 +569,9 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       const bdTop = $('#bd');
       if (bdTop) bdTop.style.display = unr() ? 'block' : 'none';
       const mnm = $('#mnm');
-      if (mnm) mnm.textContent = S.me.name;
+      if (mnm) mnm.textContent = unescapeHtml(S.me.name);
       const hav = $('#hav');
-      if (hav) hav.textContent = ini(S.me.name);
+      if (hav) hav.textContent = ini(unescapeHtml(S.me.name));
     }
 
     function anim() {

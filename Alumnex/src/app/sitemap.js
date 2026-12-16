@@ -1,9 +1,11 @@
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+
 export default function sitemap() {
   return [
-    { url: 'https://example.com', lastModified: new Date() },
-    { url: 'https://example.com/about', lastModified: new Date() },
-    { url: 'https://example.com/events', lastModified: new Date() },
-    { url: 'https://example.com/jobs', lastModified: new Date() },
-    { url: 'https://example.com/alumni-directory', lastModified: new Date() },
+    { url: `${siteUrl}`, lastModified: new Date() },
+    { url: `${siteUrl}/about`, lastModified: new Date() },
+    { url: `${siteUrl}/events`, lastModified: new Date() },
+    { url: `${siteUrl}/jobs`, lastModified: new Date() },
+    { url: `${siteUrl}/alumni-directory`, lastModified: new Date() },
   ];
 }

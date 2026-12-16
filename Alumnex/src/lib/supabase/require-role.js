@@ -6,7 +6,8 @@ export async function requireRole(requiredRole) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
 
   if (userError && userError.name !== 'AuthSessionMissingError') {
-    throw new Error(`Unable to verify the Supabase session: ${userError.message}`);
+    console.warn(`Unable to verify the Supabase session: ${userError.message}`);
+    redirect('/login');
   }
   if (!user) redirect('/login');
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
-import { escapeHtml, loadAdminDashboard } from '@/lib/supabase/dashboard-data';
+import { escapeHtml, loadAdminDashboard, unescapeHtml } from '@/lib/supabase/dashboard-data';
 import './admin-dashboard.css';
 
 export default function AdminDashboard({ initialTab = 'overview' }) {
@@ -53,6 +53,9 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
         })),
       });
     }
+
+    // Re-draws the open tab after a save, without replaying its animations.
+    const go = () => customRoute($('#nav a.on')?.dataset.r || 'overview', true);
 
     async function commit(message, action) {
       try {
@@ -179,7 +182,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
         `<div class="grid stats">${stat('Total alumni', D.stats.alumni || 0, 'Current database total', 1) + stat('Current students', D.stats.students || 0, 'Current database total') + stat('Registered accounts', D.people.length, 'All roles') + stat('Pending verifications', pend(), 'Needs attention')}</div>
 <div class="grid two" style="margin-bottom:16px"><div class="card"><h3>Current platform activity</h3><div class="sub">Counts available from the current database</div><div class="row"><span>Active jobs</span><b>${D.stats.active_jobs || 0}</b></div><div class="row"><span>Upcoming published events</span><b>${D.stats.published_events || 0}</b></div><div class="row"><span>Applications awaiting review</span><b>${D.stats.pending_applications || 0}</b></div><div class="row"><span>Mentorship requests awaiting reply</span><b>${D.stats.pending_mentorship_requests || 0}</b></div></div>
 <div class="card"><h3>Recent activity</h3><div class="sub">Latest recorded platform actions</div><div class="feed">${D.note.map(a => `<div><span class="av">${ini(a[0])}</span><span><b>${a[0]}</b> ${a[1]}<br><small>${a[2]}</small></span></div>`).join('') || '<div class="empty">No activity recorded yet.</div>'}</div></div></div>
-<div class="card"><h3>Upcoming events</h3><div class="sub">Registrations so far</div><div class="grid eq">${upcomingEvents.map(e => `<div><b>${e.t}</b><br><small style="color:var(--muted)">${e.d} · ${e.v}</small><div class="bar"><i style="width:${Math.min(100, (e.reg / e.cap) * 100)}%"></i></div><small style="color:var(--muted)">${e.reg} of ${e.cap}</small></div>`).join('') || '<div class="empty">No upcoming events.</div>'}</div></div>`
+<div class="card"><h3>Upcoming events</h3><div class="sub">Registrations so far</div><div class="grid eq">${upcomingEvents.map(e => `<div><b>${e.t}</b><br><small style="color:var(--muted)">${new Date(e.d).toLocaleString('en', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${e.v}</small><div class="bar"><i style="width:${Math.min(100, (e.reg / e.cap) * 100)}%"></i></div><small style="color:var(--muted)">${e.reg} of ${e.cap}</small></div>`).join('') || '<div class="empty">No upcoming events.</div>'}</div></div>`
       );
     };
 
@@ -402,7 +405,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
       const e = D.events[i] || { t: '', d: '', v: '', cap: 100, reg: 0, type: 'Alumni Meetup', visibility: 'members', published: true };
       modal(
         i == null ? 'Create event' : 'Edit event',
-        `<div class="f"><label>Title<input id="et" value="${e.t}" required></label><div class="c2"><label>Date and time<input id="ed" type="datetime-local" value="${e.d ? new Date(e.d).toISOString().slice(0, 16) : ''}" required></label><label>Capacity<input id="ec" type="number" min="${e.reg || 1}" value="${e.cap}" required></label></div><div class="c2"><label>Venue<input id="ev" value="${e.v}"></label><label>Type<select id="ey">${['Alumni Meetup', 'Webinar', 'Workshop', 'Career Fair'].map(type => `<option ${e.type === type ? 'selected' : ''}>${type}</option>`).join('')}</select></label></div><div class="c2"><label>Visibility<select id="visibility"><option value="members" ${e.visibility === 'members' ? 'selected' : ''}>Members</option><option value="public" ${e.visibility === 'public' ? 'selected' : ''}>Public</option></select></label><label><input id="published" type="checkbox" ${e.published ? 'checked' : ''}> Publish event</label></div><label>Event banner (JPG, PNG or WebP; max 5 MB)<input id="event-banner" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">${e.bannerPath ? '<small>Banner already uploaded. Choose a file to replace it.</small>' : ''}</label><label>Description<textarea id="description" rows="3">${e.description || ''}</textarea></label></div>`,
+        `<div class="f"><label>Title<input id="et" value="${e.t}" required></label><div class="c2"><label>Date and time<input id="ed" type="datetime-local" value="${e.d ? new Date(new Date(e.d).getTime() - new Date(e.d).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}" required></label><label>Capacity<input id="ec" type="number" min="${e.reg || 1}" value="${e.cap}" required></label></div><div class="c2"><label>Venue<input id="ev" value="${e.v}"></label><label>Type<select id="ey">${['Alumni Meetup', 'Webinar', 'Workshop', 'Career Fair'].map(type => `<option ${e.type === type ? 'selected' : ''}>${type}</option>`).join('')}</select></label></div><div class="c2"><label>Visibility<select id="visibility"><option value="members" ${e.visibility === 'members' ? 'selected' : ''}>Members</option><option value="public" ${e.visibility === 'public' ? 'selected' : ''}>Public</option></select></label><label><input id="published" type="checkbox" ${e.published ? 'checked' : ''}> Publish event</label></div><label>Event banner (JPG, PNG or WebP; max 5 MB)<input id="event-banner" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">${e.bannerPath ? '<small>Banner already uploaded. Choose a file to replace it.</small>' : ''}</label><label>Description<textarea id="description" rows="3">${e.description || ''}</textarea></label></div>`,
         async () => {
           const et = $('#et');
           const date = $('#ed')?.value;
@@ -547,7 +550,7 @@ export default function AdminDashboard({ initialTab = 'overview' }) {
     };
 
     const exp = () => {
-      const csvCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+      const csvCell = value => `"${unescapeHtml(value).replace(/"/g, '""')}"`;
       const c = [
         ['Name', 'Email', 'Role', 'Department', 'Batch', 'Status'].map(csvCell).join(','),
         ...D.people.map(p => [p.name, p.email, p.type, p.dept, p.batch, p.status].map(csvCell).join(',')),
