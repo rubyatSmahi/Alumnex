@@ -1,4 +1,5 @@
 'use client';
+import RevealCover from '@/components/ui/RevealCover';
 import Image from 'next/image';
 import big_banner from '../../../public/images/Big_banner.jpg';
 import featured_mobile_banner from '../../../public/images/Featured_mobile_banner.jpg';
@@ -6,7 +7,7 @@ import ParallaxText from '@/components/ui/ParallaxText';
 import { Wrapper, Inner, ImageContainer, ParallaxImages, Div } from './AlumniShowcase.styles';
 export const imageVariants = {
     hidden: {
-        scale: 1.04,
+        scale: 1.6,
     },
     visible: {
         scale: 1,
@@ -21,6 +22,7 @@ const Featured = () => {
     return (<Wrapper id="directory">
       <Inner>
         <ImageContainer>
+          <RevealCover />
           <Div variants={imageVariants} initial="hidden" whileInView="visible" viewport={{ amount: 0.25, once: true }}>
             <picture>
               <source media="(max-width: 768px)" srcSet={featured_mobile_banner.src}/>

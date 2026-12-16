@@ -1,4 +1,5 @@
 'use client';
+import PopImage from '@/components/ui/PopImage';
 import Image from 'next/image';
 import { Wrapper, Inner, Header, Offers, OfferCard, ImageCtn, TextCtn, } from './CareerOpportunities.styles';
 import MaskText from '@/components/ui/MaskText';
@@ -16,7 +17,7 @@ const OffersSection = () => {
         <Offers>
           {offers.slice(0, 2).map((offer, i) => (<OfferCard key={i}>
               <ImageCtn>
-                <Image src={offer.image} alt={offer.imageAlt} fill sizes="(max-width: 768px) 90vw, 60vw"/>
+                <PopImage order={i}><Image src={offer.image} alt={offer.imageAlt} fill sizes="(max-width: 768px) 90vw, 60vw"/></PopImage>
               </ImageCtn>
               <TextCtn>
                 <MaskText phrases={new Array(offer.title)} tag="h2"/>
@@ -27,7 +28,7 @@ const OffersSection = () => {
         <Offers>
           {offers.slice(2, 4).map((offer, i) => (<OfferCard key={i} id={offer.id}>
               <ImageCtn>
-                <Image src={offer.image} alt={offer.imageAlt} fill sizes="(max-width: 768px) 90vw, 40vw"/>
+                <PopImage order={i}><Image src={offer.image} alt={offer.imageAlt} fill sizes="(max-width: 768px) 90vw, 40vw"/></PopImage>
               </ImageCtn>
               <TextCtn>
                 <MaskText phrases={new Array(offer.title)} tag="h2"/>

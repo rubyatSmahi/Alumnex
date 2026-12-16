@@ -1,12 +1,44 @@
 'use client';
 import Link from 'next/link';
 import { styled } from 'styled-components';
+/* From Uiverse.io by WhiteNervosa - https://uiverse.io/WhiteNervosa/popular-ladybug-27
+MIT License, Copyright (c) WhiteNervosa (WhiteNervosa) */
 export const Wrapper = styled.section `
   padding: 1rem 0;
   border-bottom: 1px solid var(--navbar-underline);
   position: relative;
   z-index: 20;
   background: #080808;
+
+  .header-link {
+    position: relative;
+    overflow: visible;
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: -2px;
+      left: 50%;
+      width: 0;
+      height: 2px;
+      background: #fff;
+      transition: left 400ms cubic-bezier(0.25, 0.8, 0.25, 1), width 400ms cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+    &:hover::after,
+    &:focus::after {
+      left: 0;
+      width: 100%;
+    }
+
+    > span:first-child > span {
+      transform: none !important;
+    }
+
+    > div {
+      display: none;
+    }
+  }
 
   @media (max-width: 1024px) {
     padding: 0.75rem 0;
@@ -50,6 +82,23 @@ export const BurgerMenu = styled.button `
   padding: 0.5rem;
   background: transparent;
   cursor: pointer;
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 50%;
+    width: 0;
+    height: 2px;
+    background: #fff;
+    transition: left 400ms cubic-bezier(0.25, 0.8, 0.25, 1), width 400ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+
+  &:hover::after,
+  &:focus::after {
+    left: 0;
+    width: 100%;
+  }
 
   &:focus-visible {
     outline: 2px solid #c9a16b;

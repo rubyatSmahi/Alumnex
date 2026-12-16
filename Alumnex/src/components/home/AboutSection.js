@@ -1,4 +1,5 @@
 'use client';
+import PopImage from '@/components/ui/PopImage';
 import Image from 'next/image';
 import bigAlumni from '../../../public/images/Big_Alumni.jpg';
 import alumniEvent from '../../../public/images/Big_Alumni_photo.jpg';
@@ -39,9 +40,9 @@ const IntroSection = () => {
                     </HeaderMainText>
                 </Header>
                 <CardsContainer>
-                    {communityPhotos.map((photo) => (
+                    {communityPhotos.map((photo, i) => (
                         <PhotoCard key={photo.label}>
-                            <Image src={photo.image} alt={photo.alt} fill sizes="(max-width: 768px) 90vw, 30vw" />
+                            <PopImage order={i}><Image src={photo.image} alt={photo.alt} fill sizes="(max-width: 768px) 90vw, 30vw" /></PopImage>
                             <span>{photo.label}</span>
                         </PhotoCard>
                     ))}

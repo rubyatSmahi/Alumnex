@@ -40,7 +40,7 @@ const letterAnimationTwo = {
         },
     },
 };
-const AnimatedLink = ({ title, href = '/', onNavigate }) => {
+const AnimatedLink = ({ title, href = '/', onNavigate, className }) => {
     const [isHovered, setIsHovered] = useState(false);
     const router = useRouter();
     const handleClick = (event) => {
@@ -53,7 +53,7 @@ const AnimatedLink = ({ title, href = '/', onNavigate }) => {
         }
         router.push(href);
     };
-    return (<Div href={href} onClick={handleClick} onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)}>
+    return (<Div className={className} href={href} onClick={handleClick} onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)}>
       <AnimatedWord title={title} animations={letterAnimation} isHovered={isHovered}/>
       <AbsoluteContainer>
         <AnimatedWord title={title} animations={letterAnimationTwo} isHovered={isHovered}/>
