@@ -35,6 +35,8 @@ The application source uses JavaScript and JSX. Public routes live in `src/app`,
    - `supabase/migrations/0005_storage.sql`
    - `supabase/migrations/0006_seed.sql`
    - `supabase/migrations/0007_donation_review.sql`
+   - `supabase/migrations/0008_job_application_conversations.sql`
+   - `supabase/migrations/0009_bug_fixes.sql`
 4. From the `Alumnex` project directory, run `npm run setup:demo-accounts`. It creates confirmed Student and Alumni accounts with sample profiles, plus an Admin candidate. It is safe to rerun for these marked demo accounts.
 5. The Admin candidate is intentionally not promoted by the script. As the project owner, promote it in Supabase SQL Editor:
 

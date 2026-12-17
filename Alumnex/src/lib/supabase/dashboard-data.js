@@ -8,6 +8,24 @@ export function escapeHtml(value) {
   }[character]));
 }
 
+export function unescapeHtml(value) {
+  const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+  return String(value ?? '').replace(/&(amp|lt|gt|quot|#39);/g, entity => entities[entity]);
+}
+
+// A cancelled registration keeps its row, so it is re-activated instead of inserted again.
+export async function registerForEvent(supabase, eventId, userId) {
+  const revived = assertResult(await supabase.from('event_registrations')
+    .update({ attendance_status: 'registered' })
+    .eq('event_id', eventId)
+    .eq('user_id', userId)
+    .eq('attendance_status', 'cancelled')
+    .select('id'), 'Unable to register');
+  if (revived.length) return;
+  assertResult(await supabase.from('event_registrations')
+    .insert({ event_id: eventId, user_id: userId }), 'Unable to register');
+}
+
 export function normalizeId(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
@@ -88,10 +106,10 @@ async function loadConversations(supabase, userId) {
       supabase.from('messages')
         .select('id, conversation_id, sender_id, content, created_at')
         .in('conversation_id', conversationIds)
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: false })
         .limit(1000),
       'Unable to load messages'
-    ),
+    ).then(list => list.reverse()),
   ]);
   const otherIds = [...new Set(participants
     .map(row => normalizeId(row.user_id))
@@ -241,6 +259,13 @@ export async function loadStudentDashboard(supabase) {
       : [],
     loadConversations(supabase, user.id),
   ]);
+  const openJobIds = new Set(jobs.map(row => normalizeId(row.id)));
+  const closedJobIds = applications.map(row => row.job_id).filter(id => !openJobIds.has(normalizeId(id)));
+  const closedJobs = closedJobIds.length
+    ? await rows(supabase.from('jobs')
+      .select('id, posted_by, title, company, job_type, workplace_type, location, department_id, description, requirements, application_url, is_active, deadline, created_at')
+      .in('id', closedJobIds), 'Unable to load applied jobs')
+    : [];
   const departmentById = new Map(departments.map(row => [normalizeId(row.id), row.name]));
   const batchById = new Map(batches.map(row => [normalizeId(row.id), row.graduation_year]));
   const profileById = new Map(profiles.map(row => [normalizeId(row.id), row]));
@@ -303,6 +328,7 @@ export async function loadStudentDashboard(supabase) {
     departments,
     alumni,
     jobs: jobs.map(jobView),
+    closedJobs: closedJobs.map(jobView),
     apps: applications.map(row => ({
       id: normalizeId(row.id),
       job: normalizeId(row.job_id),
@@ -368,7 +394,7 @@ export async function loadAlumniDashboard(supabase) {
       .order('created_at', { ascending: false })
       .limit(500), 'Unable to load jobs'),
     rows(supabase.from('job_applications')
-      .select('id, job_id, applicant_id, status, created_at, cover_letter, resume_path, notes_by_poster'), 'Unable to load applications'),
+      .select('id, job_id, applicant_id, status, created_at, cover_letter, resume_path'), 'Unable to load applications'),
     rows(supabase.from('events')
       .select('id, title, event_date, venue, capacity, registered_count, event_type, banner_path')
       .eq('is_published', true)
@@ -507,7 +533,7 @@ export async function loadAlumniDashboard(supabase) {
       loc: escapeHtml(alumniProfile.location || ''),
       bio: escapeHtml(profile.bio || ''),
       phone: escapeHtml(profile.phone || ''),
-      skills: (alumniProfile.skills || []).map(escapeHtml),
+      skills: alumniProfile.skills || [],
       li: escapeHtml(alumniProfile.linkedin_url || ''),
       web: escapeHtml(alumniProfile.website_url || ''),
       photo: publicAvatar(supabase, profile.avatar_path),

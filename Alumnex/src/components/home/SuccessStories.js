@@ -1,4 +1,5 @@
 'use client';
+import PopImage from '@/components/ui/PopImage';
 import Image from 'next/image';
 import future_banner from '../../../public/images/Big_Alumni_photo.jpg';
 import future_mobile_banner from '../../../public/images/Small_alumni_photo.jpg';
@@ -22,7 +23,7 @@ const ProfessionalFuture = () => {
         <CardContainer>
           {cardsInfo.map((info, i) => (<Card key={i}>
               <SVGCtn>
-                <Image src={info.image} alt={info.imageAlt} fill sizes="(max-width: 768px) 90vw, 42vw"/>
+                <PopImage order={i}><Image src={info.image} alt={info.imageAlt} fill sizes="(max-width: 768px) 90vw, 42vw"/></PopImage>
               </SVGCtn>
               <TextCtn>
                 <MaskText phrases={new Array(info.title)} tag="h3"/>
@@ -39,10 +40,10 @@ const ProfessionalFuture = () => {
         </Stats>
       </Inner>
       <Banner>
-        <picture>
+        <PopImage><picture>
           <source media="(max-width: 768px)" srcSet={future_mobile_banner.src}/>
           <Image src={future_banner} alt="Alumni community gathering" fill sizes="100vw"/>
-        </picture>
+        </picture></PopImage>
       </Banner>
     </Wrapper>);
 };

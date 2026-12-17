@@ -299,6 +299,7 @@ export function RegisterPage() {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
 
   useEffect(() => {
     let active = true;

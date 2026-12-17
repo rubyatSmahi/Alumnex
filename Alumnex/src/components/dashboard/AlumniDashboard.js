@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
-import { loadAlumniDashboard, normalizeId } from '@/lib/supabase/dashboard-data';
+import { loadAlumniDashboard, normalizeId, unescapeHtml, registerForEvent } from '@/lib/supabase/dashboard-data';
 import './alumni-dashboard.css';
 
 export default function AlumniDashboard({ initialTab = 'dashboard', createJob = false }) {
@@ -19,8 +19,8 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
     const ini = n => (n || '').split(' ').map(x => x[0]).join('').slice(0, 2);
 
     const esc = s =>
-      String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const tag = s => `<span class="tag t-${s}">${s}</span>`;
+      String(s || '').replace(/&(?!(?:amp|lt|gt|quot|#39);)|[<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const tag = s => `<span class="tag t-${esc(s)}">${esc(s)}</span>`;
 
     const S = {
       me: { id: '', name: '', dept: '', departmentId: '', batch: '', batchId: '', company: '', title: '', loc: '', bio: '', phone: '', skills: [], li: '', web: '', photo: null, cover: null, edu: [], achv: [], mil: [] },
@@ -358,19 +358,34 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
           is_current: true,
           end_date: null,
         };
-        if (S.currentEmployment) {
-          const { error } = await supabase.from('alumni_employment_history')
-            .update(values)
-            .eq('id', S.currentEmployment.id)
-            .eq('alumni_id', S.me.id);
+        const current = S.currentEmployment;
+        const changed = current && (
+          unescapeHtml(current.t).toLowerCase() !== values.job_title.toLowerCase()
+          || unescapeHtml(current.co).toLowerCase() !== values.organization.toLowerCase()
+        );
+        const setCurrent = fields => supabase.from('alumni_employment_history')
+          .update(fields)
+          .eq('id', current.id)
+          .eq('alumni_id', S.me.id);
+        // A different role: move the old one into history instead of overwriting it.
+        const archive = changed && current.startDate < today;
+        if (current && !archive) {
+          const { error } = await setCurrent(values);
           if (error) throw error;
-        } else {
-          const { error } = await supabase.from('alumni_employment_history').insert({
-            alumni_id: S.me.id,
-            ...values,
-            start_date: today,
-          });
+          return;
+        }
+        if (archive) {
+          const { error } = await setCurrent({ is_current: false, end_date: today });
           if (error) throw error;
+        }
+        const { error } = await supabase.from('alumni_employment_history').insert({
+          alumni_id: S.me.id,
+          ...values,
+          start_date: today,
+        });
+        if (error) {
+          if (archive) await setCurrent({ is_current: true, end_date: null });
+          throw error;
         }
       });
     };
@@ -414,8 +429,9 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
             const values = {
               job_title: v('xt'),
               organization: v('xc'),
-              start_date: `${startYear}-01-01`,
-              end_date: endYear ? `${endYear}-12-31` : null,
+              // keep the exact dates unless the year was changed
+              start_date: e.startDate && new Date(e.startDate).getFullYear() === startYear ? e.startDate : `${startYear}-01-01`,
+              end_date: !endYear ? null : e.endDate && new Date(e.endDate).getFullYear() === endYear ? e.endDate : `${endYear}-12-31`,
               description: v('xd') || null,
               is_current: false,
             };
@@ -549,6 +565,21 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
       if (saved) apps(jobId);
     };
 
+    const openResume = async applicationId => {
+      const application = S.jobs.flatMap(job => job.ap).find(item => item.id === applicationId);
+      // opened before the await so the browser does not block it as a popup
+      const tab = window.open('', '_blank');
+      const { data, error } = await supabase.storage.from('resumes').createSignedUrl(application?.resumePath, 60);
+      if (error) {
+        tab?.close();
+        return toast(error.message);
+      }
+      if (tab) {
+        tab.opener = null;
+        tab.location = data.signedUrl;
+      }
+    };
+
     const apps = id => {
       const j = S.jobs.find(x => x.id == id);
       if (!j) return;
@@ -556,7 +587,7 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
       const mod = $('#mod');
       if (!box || !mod) return;
       const statusValues = { Shortlisted: 'reviewing', Interview: 'interview', Offer: 'offer', Rejected: 'rejected' };
-      box.innerHTML = `<h3>Applicants · ${esc(j.t)}</h3>${j.ap.map(a => `<div class="row"><div class="who">${pav(a.s)}<div><b>${profileFor(a.s)[0]}</b><small>${profileFor(a.s)[1] || 'Student'}</small></div></div><div class="acts" style="margin:0;align-items:center">${tag(a.st)}<select aria-label="Update application status" onchange="setApplicationStatus('${id}','${a.id}',this.value)"><option value="" selected disabled>Update status</option>${Object.entries(statusValues).map(([label, value]) => `<option value="${value}">${label}</option>`).join('')}</select><button class="btn g s" ${a.st === 'Offer' ? '' : 'disabled title="Available after making an offer"'} onclick="chat('${a.s}','${a.id}');closeM()">Message</button></div></div>`).join('') || '<div class="empty">No applicants yet.</div>'}<div class="ft"><button class="btn g" onclick="closeM();go()">Close</button></div>`;
+      box.innerHTML = `<h3>Applicants · ${esc(j.t)}</h3>${j.ap.map(a => `<div class="row"><div class="who">${pav(a.s)}<div><b>${profileFor(a.s)[0]}</b><small>${profileFor(a.s)[1] || 'Student'}</small>${a.coverLetter ? `<small>${a.coverLetter}</small>` : ''}</div></div><div class="acts" style="margin:0;align-items:center">${tag(a.st)}<button class="btn g s" onclick="openResume('${a.id}')">Resume</button><select aria-label="Update application status" onchange="setApplicationStatus('${id}','${a.id}',this.value)"><option value="" selected disabled>Update status</option>${Object.entries(statusValues).map(([label, value]) => `<option value="${value}">${label}</option>`).join('')}</select><button class="btn g s" ${a.st === 'Offer' ? '' : 'disabled title="Available after making an offer"'} onclick="chat('${a.s}','${a.id}');closeM()">Message</button></div></div>`).join('') || '<div class="empty">No applicants yet.</div>'}<div class="ft"><button class="btn g" onclick="closeM();go()">Close</button></div>`;
       mod.classList.add('show');
     };
 
@@ -578,8 +609,7 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
             .eq('event_id', e.id).eq('user_id', S.me.id).eq('attendance_status', 'registered');
           if (error) throw error;
         } else {
-          const { error } = await supabase.from('event_registrations').insert({ event_id: e.id, user_id: S.me.id });
-          if (error) throw error;
+          await registerForEvent(supabase, e.id, S.me.id);
         }
       });
     };
@@ -727,12 +757,12 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
       const topBd = $('#bd');
       if (topBd) topBd.style.display = unr() ? 'block' : 'none';
       const mnm = $('#mnm');
-      if (mnm) mnm.textContent = S.me.name;
+      if (mnm) mnm.textContent = unescapeHtml(S.me.name);
       const mrl = $('#mrl');
-      if (mrl) mrl.textContent = S.me.title;
+      if (mrl) mrl.textContent = unescapeHtml(S.me.title);
       const hav = $('#hav');
       if (hav) {
-        hav.textContent = S.me.photo ? '' : ini(S.me.name);
+        hav.textContent = S.me.photo ? '' : ini(unescapeHtml(S.me.name));
         hav.style.backgroundImage = S.me.photo ? `url(${S.me.photo})` : '';
       }
     }
@@ -921,6 +951,7 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
     window.jobM = jobM;
     window.delJ = delJ;
     window.apps = apps;
+    window.openResume = openResume;
     window.setApplicationStatus = setApplicationStatus;
     window.toggleSaveJob = toggleSaveJob;
     window.regE = regE;

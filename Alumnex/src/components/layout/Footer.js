@@ -54,12 +54,12 @@ const Footer = () => {
           </FooterMiddle>
           <FooterBottom>
             <Translator>
-              <h3>English (United Kingdom)</h3>
+              <h3>English (Bangladesh)</h3>
               <Image src={ic_chevron_down} alt="chevron down"/>
             </Translator>
             <CopyRight>
               <Image src={ic_copyright} alt="copyright svg"/>
-              Alumnex University Network.
+              Alumnex · Connecting United International University students and alumni.
             </CopyRight>
           </FooterBottom>
         </FooterMainContent>

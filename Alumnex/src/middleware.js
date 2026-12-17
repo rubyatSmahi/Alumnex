@@ -26,7 +26,8 @@ export async function middleware(request) {
 
   const { error } = await supabase.auth.getUser();
   if (error && error.name !== 'AuthSessionMissingError') {
-    throw new Error(`Unable to refresh the Supabase session: ${error.message}`);
+    // A stale or revoked token means signed out; protected layouts redirect to /login.
+    console.warn(`Unable to refresh the Supabase session: ${error.message}`);
   }
 
   return response;

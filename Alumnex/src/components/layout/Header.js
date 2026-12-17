@@ -32,10 +32,10 @@ const Header = () => {
         </LogoContainer>
         <MenuPanel id="primary-navigation" className={isOpen ? 'active' : ''}>
           <Nav>
-            {links.map((link, i) => (<AnimatedLink key={i} title={link.linkTo} href={link.url} onNavigate={() => setIsOpen(false)}/>))}
+            {links.map((link, i) => (<AnimatedLink className="header-link" key={i} title={link.linkTo} href={link.url} onNavigate={() => setIsOpen(false)}/>))}
           </Nav>
           <CallToActions>
-            <AnimatedLink title="Login" href="/login" onNavigate={() => setIsOpen(false)}/>
+            <AnimatedLink className="header-link" title="Login" href="/login" onNavigate={() => setIsOpen(false)}/>
             <GetStartedButton padding="0.5rem 0.75rem" onClick={() => setIsOpen(false)}/>
           </CallToActions>
         </MenuPanel>
