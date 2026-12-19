@@ -189,7 +189,7 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       return (
         head('Your profile', 'Alumni and recruiters see this information.', `<button class="btn" onclick="saveP()">Save changes</button>`) +
         `<div class="grid two"><div class="card"><div class="f"><div class="c2"><label>Full name<input id="pn" value="${m.name}"></label><label>Expected graduation<input id="pb2" type="number" value="${m.batch}"></label></div><label>Department<select id="pd">${S.departments.map(department => `<option value="${department.id}" ${department.id === m.departmentId ? 'selected' : ''}>${esc(department.name)}</option>`).join('')}</select></label><div class="c2"><label>Email<input id="pe" value="${m.email}" readonly></label><label>Phone<input id="pp" value="${m.phone}" placeholder="Add a phone number"></label></div><label>About you<textarea id="pa" rows="4">${m.bio}</textarea></label>
-<label>Skills<div>${m.skills.map((s, i) => `<span class="chip">${esc(s)}<button onclick="rmS(${i})" aria-label="Remove ${esc(s)}">×</button></span>`).join('')}</div><input id="ps2" placeholder="Type a skill and press Enter" onkeydown="if(event.key=='Enter'){addS(this.value);this.value=''}"></label><label>Resume (.pdf or .docx)<input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="uploadResume(this)"><small>${m.resumePath ? 'A resume is ready for job applications.' : 'Upload a resume before applying to jobs.'}</small></label></div></div>
+<label>Skills<div>${m.skills.map((s, i) => `<span class="chip">${esc(s)}<button onclick="rmS(${i})" aria-label="Remove ${esc(s)}">×</button></span>`).join('')}</div><input id="ps2" placeholder="Type a skill and press Enter" onkeydown="if(event.key=='Enter'){addS(this.value);this.value=''}"></label><div class="resume-panel"><div class="resume-panel-copy"><b>Resume</b><small>${m.resumePath ? 'Saved and ready for job applications.' : 'Upload a PDF or DOCX resume under 5 MB.'}</small></div><div class="resume-panel-actions">${m.resumePath ? '<button class="btn g s" type="button" onclick="openStudentResume(false)">View</button><button class="btn g s" type="button" onclick="openStudentResume(true)">Download</button>' : ''}<label class="btn g s resume-choose">${m.resumePath ? 'Replace resume' : 'Upload resume'}<input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onchange="uploadResume(this)" aria-label="Upload resume"></label></div></div></div></div>
 <div class="card"><h3>Profile strength</h3><div style="font:400 40px var(--serif);color:var(--gold-hi)">${strength()}%</div><div class="bar"><i style="width:${strength()}%"></i></div><p class="sub" style="margin-top:14px">Add a longer bio, three or more skills and a phone number to reach 100%.</p>
 <div class="row"><div>Visible to alumni<small>Let alumni find and message you</small></div><label class="sw"><input type="checkbox" ${m.vis ? 'checked' : ''} onchange="setVisibility(this.checked)" aria-label="Visible"><i></i></label></div></div></div>`
       );
@@ -254,6 +254,18 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       input.value = '';
     };
 
+    const openStudentResume = async download => {
+      if (!S.me.resumePath) return toast('Upload a resume first.');
+      const { data, error } = await supabase.storage.from('resumes')
+        .createSignedUrl(S.me.resumePath, 60, { download: Boolean(download) });
+      if (error) return toast(error.message || 'Unable to open your resume.');
+      const link = document.createElement('a');
+      link.href = data.signedUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.click();
+    };
+
     const saveP = async () => {
       const m = S.me;
       const pn = $('#pn');
@@ -275,8 +287,12 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
 
     V.alumni = () => {
       const q = S.q.al || '',
-        d = S.q.ad || '',
-        list = () => S.alumni.filter(a => (!d || a.dept == d) && (a.name + a.role + a.co + a.tags).toLowerCase().includes(q.toLowerCase()));
+        d = S.q.ad || '';
+      const list = () => {
+        const search = (S.q.al || '').toLowerCase();
+        const department = S.q.ad || '';
+        return S.alumni.filter(a => (!department || a.dept == department) && (a.name + a.role + a.co + a.tags).toLowerCase().includes(search));
+      };
       const drawAlumni = () => {
         const alg = $('#alg');
         if (!alg) return;
@@ -338,12 +354,14 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
       const drawJobs = () => {
         const jl = $('#jl');
         if (!jl) return;
-        const l = S.jobs.filter(j => (!t || j.type == t) && (j.t + j.co + j.loc).toLowerCase().includes(q.toLowerCase()));
+        const search = (S.q.j || '').toLowerCase();
+        const type = S.q.jt || '';
+        const l = S.jobs.filter(j => (!type || j.type == type) && (j.t + j.co + j.loc).toLowerCase().includes(search));
         jl.innerHTML =
           l.map(j => {
             const ap = S.apps.some(a => a.job == j.id);
             const canChat = S.conv.some(conversation => normalizeId(conversation.a) === normalizeId(j.by));
-            return `<div class="card hov"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${j.t}</b><div class="sub" style="margin:2px 0 0">${j.co} · ${j.loc}</div></div>${tag('Open')}</div><p class="sub" style="margin:12px 0 0">${j.type} · ${j.dept}<br>Posted ${j.posted} by ${A(j.by).name}</p><div class="acts"><button class="btn s" ${ap ? 'disabled' : ''} onclick="applyM('${j.id}')">${ap ? 'Applied' : 'Apply now'}</button><button class="btn g s" ${canChat ? '' : 'disabled'} onclick="chat('${j.by}')">${canChat ? 'Message poster' : 'Message after mentorship acceptance'}</button></div></div>`;
+            return `<div class="card hov"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${j.t}</b><div class="sub" style="margin:2px 0 0">${j.co} · ${j.loc}</div></div>${tag('Open')}</div><p class="sub" style="margin:12px 0 0">${j.type} · ${j.dept}<br>Posted ${j.posted} by ${A(j.by).name}</p><div class="acts"><button class="btn g s" onclick="viewJob('${j.id}')">View details</button><button class="btn s" ${ap ? 'disabled' : ''} onclick="applyM('${j.id}')">${ap ? 'Applied' : 'Apply now'}</button><button class="btn g s" ${canChat ? '' : 'disabled'} onclick="chat('${j.by}')">${canChat ? 'Message poster' : 'Message after mentorship acceptance'}</button></div></div>`;
           }).join('') || '<div class="empty">No jobs match your search.</div>';
       };
       window._jb = drawJobs;
@@ -403,6 +421,16 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
           });
         },
         'Submit application'
+      );
+    };
+
+    const viewJob = id => {
+      const job = J(id);
+      modal(
+        job.t,
+        `<p class="sub">${job.co} Â· ${job.loc} Â· ${job.type}</p><h4>Description</h4><p>${job.desc || 'No description provided.'}</p><h4>Requirements</h4><p>${job.requirements || 'No specific requirements provided.'}</p>`,
+        () => true,
+        'Close'
       );
     };
 
@@ -723,10 +751,12 @@ export default function StudentDashboard({ initialTab = 'dashboard' }) {
     window.rmS = rmS;
     window.setVisibility = setVisibility;
     window.uploadResume = uploadResume;
+    window.openStudentResume = openStudentResume;
     window.saveP = saveP;
     window.reqM = reqM;
     window.cancelReq = cancelReq;
     window.applyM = applyM;
+    window.viewJob = viewJob;
     window.withdrawApp = withdrawApp;
     window.regE = regE;
     window.markNotificationsRead = markNotificationsRead;

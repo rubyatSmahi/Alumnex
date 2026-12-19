@@ -164,10 +164,30 @@ body:has(.admin-portal), .admin-portal {margin:0;background:radial-gradient(900p
 .admin-portal .t-Approved {color:var(--ok);border-color:#2c6b46;background:#12261b}
 
 .admin-portal .t-Pending,
-.admin-portal .t-Draft {color:var(--gold-hi);border-color:var(--gold-lo);background:#241b0a}
+.admin-portal .t-Draft,
+.admin-portal .t-Submitted {color:var(--gold-hi);border-color:var(--gold-lo);background:#241b0a}
 
 .admin-portal .t-Rejected,
-.admin-portal .t-Suspended {color:var(--err);border-color:#7a2a2a;background:#2a1010}
+.admin-portal .t-Suspended,
+.admin-portal .t-Declined {color:var(--err);border-color:#7a2a2a;background:#2a1010}
+.admin-portal .t-Acknowledged {color:var(--ok);border-color:#2c6b46;background:#12261b}
+
+.admin-portal .donation-review {margin-top:16px}
+.admin-portal .donation-list {grid-template-columns:minmax(0,1fr);margin-top:16px}
+.admin-portal .donation-record {padding:16px;background:rgba(255,255,255,.018)}
+.admin-portal .donation-record-head {display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.admin-portal .donation-record-head small,.admin-portal .donation-record-head b {display:block}
+.admin-portal .donation-record-head small,.admin-portal .donation-meta small,.admin-portal .donation-review-result span {color:var(--muted);font-size:12px}
+.admin-portal .donation-meta {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;padding:14px 0}
+.admin-portal .donation-meta b {display:block;overflow-wrap:anywhere}
+.admin-portal .donation-review-form {grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;align-items:end;gap:14px;padding-top:12px;border-top:1px solid var(--line)}
+.admin-portal .donation-review-form > label {min-width:0}
+.admin-portal .donation-review-form select,
+.admin-portal .donation-review-form textarea {width:100%;min-width:0}
+.admin-portal .donation-review-form textarea {resize:vertical;min-height:40px}
+.admin-portal .donation-review-form .btn {white-space:nowrap}
+.admin-portal .donation-review-result {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
+.admin-portal .donation-review-result p {flex-basis:100%;margin:0;color:var(--soft);overflow-wrap:anywhere}
 
 .admin-portal .feed div {display:flex;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 .admin-portal .feed div:last-child {border:0}
@@ -240,6 +260,11 @@ body:has(.admin-portal), .admin-portal {margin:0;background:radial-gradient(900p
 .admin-portal .vr .acts {grid-column:1/-1}
 .admin-portal .f .c2 {grid-template-columns:1fr}
 
+}
+
+@media(max-width:760px) {
+.admin-portal .donation-review-form {grid-template-columns:1fr}
+.admin-portal .donation-review-form .btn {justify-self:stretch;width:100%}
 }
 
 @media(prefers-reduced-motion:reduce) {

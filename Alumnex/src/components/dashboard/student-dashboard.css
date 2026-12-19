@@ -175,6 +175,14 @@ body:has(.student-portal), .student-portal {margin:0;background:radial-gradient(
 .student-portal .date b {display:block;font:400 22px/1 var(--serif);color:var(--gold-hi)}
 .student-portal .date span {font-size:11px;color:var(--muted)}
 
+.student-portal .resume-panel {display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+.student-portal .resume-panel-copy b,.student-portal .resume-panel-copy small {display:block}
+.student-portal .resume-panel-copy small {color:var(--muted);margin-top:3px}
+.student-portal .resume-panel-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.student-portal .resume-choose {position:relative;overflow:hidden;display:inline-flex;align-items:center;cursor:pointer}
+.student-portal .resume-choose input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.student-portal .resume-panel button,.student-portal .resume-panel .resume-choose {white-space:nowrap}
+
 .student-portal .seg {display:inline-flex;border:1px solid var(--line);border-radius:99px;padding:3px}
 .student-portal .seg button {background:none;border:0;border-radius:99px;padding:5px 14px;color:var(--muted)}
 .student-portal .seg .on {background:rgba(201,164,92,.18);color:var(--gold-hi)}

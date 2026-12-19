@@ -406,6 +406,7 @@ export async function loadAlumniDashboard(supabase) {
     rows(supabase.from('donations')
       .select('id, amount, currency, purpose, message, is_anonymous, donated_at, reference_code, status, admin_notes')
       .eq('donor_id', user.id)
+      .eq('is_anonymous', false)
       .order('donated_at', { ascending: false }), 'Unable to load your donation records'),
     rows(supabase.from('notifications')
       .select('id, title, message, link_url, is_read, created_at')

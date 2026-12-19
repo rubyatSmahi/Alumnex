@@ -6,7 +6,7 @@ import MaskText from '@/components/ui/MaskText';
 import { Div } from './AlumniShowcase.styles';
 import { imageVariants } from './AlumniShowcase';
 import { useIsMobile } from '@/lib/useIsMobile';
-import mentorship_image from '../../../public/images/dashboard-alumni-hero.jpg';
+import mentorship_image from '../../../public/images/mentorship.jpg';
 import AlumniIcon from '@/components/ui/AlumniIcon';
 import { desktopBriefNotePhrase, desktopHeaderPhrase, desktopParagraphPhrase, edges, mobileBriefNotePhrase, mobileHeaderPhrase, mobileParagraphPhrase, } from './MentorshipSection.constants';
 const MentorshipSection = () => {

@@ -201,12 +201,10 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
     const today = new Date().toISOString().slice(0, 10);
 
     const V = {};
+    let activeTab = 'dashboard';
 
     const go = () => {
-      const hash = window.location.hash.slice(1);
-      const seg = pathname.split('/')[2];
-      const curTab = hash || tabFromPath[seg] || 'dashboard';
-      customRoute(curTab, 1);
+      customRoute(activeTab, 1);
     };
 
     V.dashboard = () => {
@@ -474,11 +472,25 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
 
     V.mentorship = () => {
       const t = S.tab.m || 'Requests',
-        l = S.reqs.filter(r => (t == 'Requests' ? r.status == 'Pending' : t == 'Mentees' ? r.status == 'Accepted' : r.status == 'Completed' || r.status == 'Declined'));
+        l = S.reqs.filter(r => (t == 'Requests' ? r.status == 'Pending' : t == 'Mentees' ? r.status == 'Accepted' : ['Completed', 'Declined', 'Cancelled'].includes(r.status)));
       return (
         head('Mentorship', 'Guide students and manage your mentoring relationships.') +
+        `<div class="card mentor-availability"><div><h3>Mentorship availability</h3><p class="sub">${S.me.verificationStatus === 'verified' ? 'Let students know you are open to mentoring requests.' : `Available after alumni verification (${esc(S.me.verificationStatus)}).`}</p></div><label class="sw"><input type="checkbox" ${S.me.mentor ? 'checked' : ''} ${S.me.verificationStatus === 'verified' || S.me.mentor ? '' : 'disabled'} onchange="toggleMentorship(this.checked)" aria-label="Available for mentorship"><i></i></label></div>` +
         `<div class="tools">${tabs('m', ['Requests', 'Mentees', 'History'])}</div><div class="card">${l.map(r => `<div class="row"><div class="who">${pav(r.s)}<div><b>${profileFor(r.s)[0]} <span class="mu">${profileFor(r.s)[1]}</span></b><small>${r.topic} · ${r.date}</small><small style="color:var(--soft);margin-top:4px">${esc(r.msg)}</small></div></div><div class="acts" style="margin:0;align-items:center">${r.status == 'Pending' ? `<button class="btn s" onclick="decide('${r.id}','Accepted')">Accept</button><button class="btn no s" onclick="decide('${r.id}','Declined')">Decline</button>` : r.status == 'Accepted' ? `<button class="btn s" onclick="chat('${r.s}')">Message</button><button class="btn g s" onclick="endM('${r.id}')">Complete</button>` : tag(r.status)}</div></div>`).join('') || '<div class="empty">Nothing here yet.</div>'}</div>`
       );
+    };
+
+    const toggleMentorship = available => {
+      if (available && S.me.verificationStatus !== 'verified') {
+        toast('Mentorship availability requires verified alumni status.');
+        return;
+      }
+      return commit(available ? 'Mentorship availability enabled.' : 'Mentorship availability disabled.', async () => {
+        const { error } = await supabase.from('alumni_profiles')
+          .update({ is_mentor_available: available })
+          .eq('profile_id', S.me.id);
+        if (error) throw error;
+      });
     };
 
     const decide = (id, status) => commit(status === 'Accepted' ? 'Request accepted.' : 'Request declined.', async () => {
@@ -615,12 +627,15 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
     };
 
     V.donations = () => {
-      const totals = S.don.reduce((result, donation) => {
+      const recognizedDonations = S.don.filter(donation =>
+        ['recorded', 'acknowledged'].includes(donation.status)
+      );
+      const totals = recognizedDonations.reduce((result, donation) => {
         result[donation.currency] = (result[donation.currency] || 0) + donation.amt;
         return result;
       }, {});
       const totalText = Object.entries(totals).map(([currency, amount]) => money(amount, currency)).join(' · ');
-      const count = S.don.length;
+      const count = recognizedDonations.length;
       return (
         head('Donations', 'Record a simulated contribution; this project does not process payments.', `<button class="btn" onclick="donM()">Record donation</button>`) +
         `<div class="note">Donation records are simulated only. No payment is taken and no campaign totals are available.</div><div class="grid stats">${stat('Recorded totals', totalText || '—', 'Across ' + count + ' records') + stat('Donation records', count, 'Visible only to you')}</div><div class="card"><h3>Donation history</h3><div class="sub">Your simulated contribution records</div>${S.don.map(d => `<div class="row"><div><b>${esc(d.purpose)}</b><small>${d.date}${d.anon ? ' · Anonymous' : ''} · Ref ${esc(d.reference)} · ${esc(d.status)}${d.adminNotes ? ` · ${esc(d.adminNotes)}` : ''}</small></div><b style="color:var(--iv)">${money(d.amt, d.currency)}</b></div>`).join('') || '<div class="empty">No donation records yet.</div>'}</div>`
@@ -789,6 +804,7 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
       if (!V[r]) {
         r = tabFromPath[r] || 'dashboard';
       }
+      activeTab = r;
       const nav = $('#nav');
       if (nav) {
         nav.innerHTML = R.map(
@@ -947,6 +963,7 @@ export default function AlumniDashboard({ initialTab = 'dashboard', createJob = 
     window.delExp = delExp;
     window.milM = milM;
     window.decide = decide;
+    window.toggleMentorship = toggleMentorship;
     window.endM = endM;
     window.jobM = jobM;
     window.delJ = delJ;
