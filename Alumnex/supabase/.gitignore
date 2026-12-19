@@ -1,3 +1,22 @@
+
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build/
+
+# Production
+/dist
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
 # Supabase
 .branches
 .temp
@@ -6,3 +25,33 @@
 .env.keys
 .env.local
 .env.*.local
+
+# Temporary visual audit files
+/_visual_audit_tmp/
+*.patch
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Miscellaneous
+*.log
