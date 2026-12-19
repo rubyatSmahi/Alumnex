@@ -281,10 +281,6 @@ export function LoginPage() {
         </button>
         <p className="auth-fine">Sign in with your Alumnex account. New users can create an account below.</p>
       </form>
-      <div className="auth-demo">
-        <div className="auth-demo-heading"><strong>Demo accounts</strong><span>Supabase Auth</span></div>
-        <p className="auth-fine">Ask the project owner for the locally configured demo account details.</p>
-      </div>
     </AuthFrame>
   );
 }
@@ -412,16 +408,16 @@ export function RegisterPage() {
           router.replace('/alumni-verification');
           return;
         }
-        setMessageType('error');
-        setMessage('The account was created, but automatic sign-in was unavailable. Try signing in; if that fails, check the Supabase email-confirmation setting.');
+        setMessageType('success');
+        setMessage('Your account was created. Check your email to confirm it, then sign in to submit your alumni verification.');
         return;
       }
 
       if (data.session) {
         router.replace('/student/dashboard');
       } else {
-        setMessageType('error');
-        setMessage('The account was created, but automatic sign-in was unavailable. Try signing in; if that fails, check the Supabase email-confirmation setting.');
+        setMessageType('success');
+        setMessage('Your account was created. Check your email to confirm it, then sign in.');
       }
     } catch (error) {
       setMessageType('error');
